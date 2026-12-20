@@ -4,6 +4,7 @@
 #   .\build.ps1 -Mode Debug
 #   .\build.ps1 -Mode Check
 #   .\build.ps1 -SkipInstall
+# 默认会同时编译 Windows 安装包和平板 APK。
 
 [CmdletBinding()]
 param(
@@ -150,6 +151,8 @@ function Get-Artifacts {
     if (Test-Path $bundle) {
         $items += Get-ChildItem $bundle -Recurse -File -Include *.exe, *.msi
     }
+    $apk = Join-Path $Root "release\SCT-tablet-debug.apk"
+    if (Test-Path $apk) { $items += Get-Item $apk }
     return $items
 }
 
@@ -198,8 +201,10 @@ Write-Step "编译 Tauri 应用"
 $keyPath = Join-Path $env:USERPROFILE ".tauri\sct.key"
 if (Test-Path $keyPath) {
     $env:TAURI_SIGNING_PRIVATE_KEY = $keyPath
+    # Windows cannot keep an empty environment variable. Without CI, Tauri
+    # treats the missing password as a prompt, even when the key has none.
     if (-not $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD) {
-        $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ""
+        $env:CI = "true"
     }
     Write-Ok "已加载更新签名密钥"
 } else {
@@ -210,6 +215,13 @@ if ($Mode -eq "Debug") {
 } else {
     Invoke-Native "npm" @("run", "tauri", "--", "build")
 }
+
+Write-Step "编译平板 APK"
+Invoke-Native "powershell" @(
+    "-NoProfile",
+    "-ExecutionPolicy", "Bypass",
+    "-File", (Join-Path $Root "build-apk.ps1")
+)
 
 Write-Step "编译结果"
 $artifacts = Get-Artifacts

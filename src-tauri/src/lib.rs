@@ -9,6 +9,7 @@ mod telemetry;
 mod voice;
 mod voice_fx;
 mod watch;
+mod lan;
 
 use crate::ai::{ChatMessage, ChatResult, PendingAction};
 use crate::location::{ArrivalAlert, ArrivalTracker};
@@ -20,12 +21,14 @@ use crate::watch::{ThreatAlert, WatchState};
 use parking_lot::Mutex as SyncMutex;
 use sc_telemetry_client::Link;
 use sc_telemetry_mock::MockServer;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, Position, Size,
     WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
 use tokio::sync::Mutex;
+
+static OVERLAY_READY: AtomicBool = AtomicBool::new(false);
 
 pub struct AppState {
     pub settings: Mutex<Settings>,
@@ -67,6 +70,7 @@ async fn save_settings(
     save(&settings)?;
     let view = settings.redacted();
     drop(settings);
+    lan::sync_server(app.clone()).await;
     apply_overlay(&app).await?;
     let snapshot = app.state::<AppState>().snapshot.lock().await.clone();
     let visible = view.threat_alert_enabled && !watch::active_threats(&snapshot).is_empty();
@@ -241,7 +245,50 @@ async fn apply_overlay(app: &AppHandle) -> Result<(), String> {
     } else {
         window.hide().map_err(|e| e.to_string())?;
     }
+    OVERLAY_READY.store(true, Ordering::SeqCst);
     Ok(())
+}
+
+fn persist_overlay_geometry(app: &AppHandle) {
+    if !OVERLAY_READY.load(Ordering::SeqCst) {
+        return;
+    }
+    let Some(window) = app.get_webview_window("overlay") else {
+        return;
+    };
+    let Ok((x, y, width, height)) = read_overlay_geometry(&window) else {
+        return;
+    };
+    let state = app.state::<AppState>();
+    let mut settings = state.settings.blocking_lock();
+    if settings.overlay_x == x
+        && settings.overlay_y == y
+        && settings.overlay_width == width
+        && settings.overlay_height == height
+    {
+        return;
+    }
+    settings.overlay_x = x;
+    settings.overlay_y = y;
+    settings.overlay_width = width;
+    settings.overlay_height = height;
+    let _ = save(&settings);
+}
+
+fn restore_overlay_geometry(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let settings = state.settings.blocking_lock();
+    let Some(window) = app.get_webview_window("overlay") else {
+        return;
+    };
+    let _ = window.set_size(Size::Logical(LogicalSize::new(
+        settings.overlay_width as f64,
+        settings.overlay_height as f64,
+    )));
+    let _ = window.set_position(Position::Logical(LogicalPosition::new(
+        settings.overlay_x as f64,
+        settings.overlay_y as f64,
+    )));
 }
 
 #[derive(Clone, serde::Serialize)]
@@ -268,6 +315,7 @@ fn create_overlay(app: &AppHandle) -> Result<(), String> {
         .skip_taskbar(true)
         .resizable(false)
         .visible(false)
+        .position(24.0, 24.0)
         .background_color(tauri::window::Color(0, 0, 0, 0))
         .build()
         .map_err(|e| e.to_string())?;
@@ -476,33 +524,17 @@ pub fn speak_bilingual_tone(
 ) -> Result<(), String> {
     let mode = settings.arrival_voice_mode.as_str();
     if mode != "en" && !zh.trim().is_empty() {
-        voice::speak(
-            zh,
-            &settings.arrival_voice_zh,
-            settings.arrival_voice_rate,
-            settings.arrival_voice_volume,
-            &settings.voice_profile,
-            settings.voice_fx,
-            tone,
-        )?;
+        voice::speak(zh, &settings.arrival_voice_zh, &settings.voice_tune("zh"), tone)?;
     }
     if mode != "zh" && !en.trim().is_empty() {
-        voice::speak(
-            en,
-            &settings.arrival_voice_en,
-            settings.arrival_voice_rate,
-            settings.arrival_voice_volume,
-            &settings.voice_profile,
-            settings.voice_fx,
-            tone,
-        )?;
+        voice::speak(en, &settings.arrival_voice_en, &settings.voice_tune("en"), tone)?;
     }
     Ok(())
 }
 
 #[tauri::command]
-fn list_voices() -> Vec<VoiceInfo> {
-    voice::list_voices()
+async fn list_voices() -> Vec<VoiceInfo> {
+    voice::list_voices().await
 }
 
 #[tauri::command]
@@ -522,10 +554,7 @@ async fn speak_text(state: tauri::State<'_, AppState>, text: String) -> Result<(
         voice::speak(
             &text,
             &voice_id,
-            settings.arrival_voice_rate,
-            settings.arrival_voice_volume,
-            &settings.voice_profile,
-            settings.voice_fx,
+            &settings.voice_tune(lang),
             voice_fx::SpeakTone::Chat,
         )
     })
@@ -548,10 +577,7 @@ async fn preview_voice(
         voice::speak(
             text,
             &voice_id,
-            settings.arrival_voice_rate,
-            settings.arrival_voice_volume,
-            &settings.voice_profile,
-            settings.voice_fx,
+            &settings.voice_tune(if lang == "en" { "en" } else { "zh" }),
             voice_fx::SpeakTone::Calm,
         )
     })
@@ -584,15 +610,29 @@ pub fn run() {
             app.handle()
                 .plugin(tauri_plugin_updater::Builder::new().build())?;
             create_overlay(app.handle())?;
+            restore_overlay_geometry(app.handle());
             create_arrival(app.handle())?;
             create_threat(app.handle())?;
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 let _ = apply_overlay(&handle).await;
             });
+            let lan_handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                lan::sync_server(lan_handle).await;
+            });
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() == "overlay" {
+                if matches!(
+                    event,
+                    tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)
+                ) {
+                    persist_overlay_geometry(window.app_handle());
+                }
+                return;
+            }
             if window.label() != "main" {
                 return;
             }
@@ -600,6 +640,7 @@ pub fn run() {
                 event,
                 tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed
             ) {
+                persist_overlay_geometry(window.app_handle());
                 close_aux_windows(window.app_handle());
                 if matches!(event, tauri::WindowEvent::Destroyed) {
                     window.app_handle().exit(0);

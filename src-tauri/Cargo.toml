@@ -31,6 +31,8 @@ sc-telemetry-proto = { path = "../vendor/starcitizen-sdk/crates/sc-telemetry-pro
 sc-field-catalog = { path = "../vendor/starcitizen-sdk/crates/sc-field-catalog" }
 sc-telemetry-mock = { path = "../vendor/starcitizen-sdk/crates/sc-telemetry-mock" }
 tauri-plugin-process = "2"
+axum = "0.8"
+tower-http = { version = "0.6", features = ["cors"] }
 
 [profile.release]
 codegen-units = 1

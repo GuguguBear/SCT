@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>SCT 舰桥平板</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #04070a;
+        --panel: #0a1218;
+        --line: #1b3644;
+        --text: #d6eef5;
+        --muted: #7d97a4;
+        --accent: #3fd4ef;
+        --amber: #f0b430;
+        --good: #2dffb4;
+        --bad: #ff5a68;
+        font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+        font-size: 16px;
+      }
+      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+      html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); }
+      button, input { font: inherit; font-size: 16px; }
+      .wrap { min-height: 100dvh; display: grid; grid-template-rows: auto 1fr; }
+      header {
+        display: flex; justify-content: space-between; gap: 12px; align-items: center;
+        padding: 12px 14px; border-bottom: 1px solid var(--line); background: #071016;
+      }
+      header strong { letter-spacing: 0.12em; color: var(--accent); }
+      .muted { color: var(--muted); font-size: 13px; }
+      .connect, .deck { padding: 14px; }
+      .connect { max-width: 520px; margin: 8vh auto 0; display: grid; gap: 10px; }
+      label { display: grid; gap: 6px; color: var(--muted); font-size: 13px; }
+      input {
+        width: 100%; background: #060a0e; color: var(--text); border: 1px solid var(--line);
+        padding: 12px; min-height: 48px;
+      }
+      button {
+        min-height: 48px; border: 1px solid var(--line); background: #10202a; color: var(--text);
+        padding: 10px 12px;
+      }
+      button.primary { background: #0d3a48; border-color: #2a8aa0; color: var(--accent); }
+      .status { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+      .gauge { background: var(--panel); border: 1px solid var(--line); padding: 10px; min-height: 72px; }
+      .gauge .k { color: var(--muted); font-size: 12px; letter-spacing: 0.08em; }
+      .gauge .v { margin-top: 6px; font-size: 20px; }
+      .group { margin: 14px 0 8px; color: var(--amber); letter-spacing: 0.12em; font-size: 13px; }
+      .actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 8px; }
+      .action { text-align: left; min-height: 76px; background: #0c161d; }
+      .action .name { display: block; }
+      .action .code { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
+      .action:active, .action.held { border-color: var(--accent); color: var(--accent); }
+      .banner { margin: 8px 0; padding: 10px; border: 1px solid #6a4e12; color: var(--amber); }
+      .ok { color: var(--good); }
+      .bad { color: var(--bad); }
+      @media (max-width: 720px) {
+        .status { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+      @media (min-width: 1100px) {
+        .deck { display: grid; grid-template-columns: 320px 1fr; gap: 14px; }
+        .status { grid-template-columns: 1fr 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <div>
+          <strong>SCT TABLET</strong>
+          <div class="muted" id="link-state">未连接电脑</div>
+        </div>
+        <div class="muted" id="ship-state">推荐平板横屏使用</div>
+      </header>
+      <main id="app"></main>
+    </div>
+    <script>
+      const ACTION_ZH = {
+        v_toggle_landing_system: "起落架",
+        v_lights: "灯光",
+        v_toggle_all_doors: "舱门",
+        v_toggle_all_doorlocks: "舱门锁",
+        v_power_toggle: "总电源",
+        v_power_toggle_thrusters: "引擎电源",
+        v_power_toggle_weapons: "武器电源",
+        v_power_toggle_shields: "护盾电源",
+        v_ifcs_vector_decoupling_toggle: "耦合/解耦",
+        v_ifcs_toggle_esp: "ESP",
+        v_ifcs_speed_limiter_toggle: "限速器",
+        v_vtol_toggle: "VTOL",
+        v_master_mode_set_scm: "SCM 模式",
+        v_master_mode_set_stealth: "隐身模式",
+        v_invoke_ping: "扫描脉冲",
+        v_light_amplification_toggle: "微光夜视",
+      };
+      const CATEGORY_ZH = { flight: "飞行", vehicle: "舰船", power: "电力", ifcs: "飞控", scanning: "扫描" };
+      const app = document.querySelector("#app");
+      const linkState = document.querySelector("#link-state");
+      const shipState = document.querySelector("#ship-state");
+      let token = localStorage.getItem("sct-lan-token") || "";
+      let base = localStorage.getItem("sct-lan-base") || location.origin;
+      let snapshot = null;
+      let notice = "";
+      let timer = 0;
+      let actionKey = "";
+      let deckReady = false;
+
+      function field(id) {
+        return snapshot?.by_id?.[id]?.text || "—";
+      }
+
+      function renderConnect() {
+        app.innerHTML = `
+          <section class="connect">
+            <p class="muted">平板和电脑连同一个局域网。在电脑 SCT 设置里打开局域网控制，填入地址和配对码。</p>
+            <label>电脑地址<input id="host" value="${base}" placeholder="http://PC-LAN-ADDRESS:29420" /></label>
+            <label>配对码<input id="pin" inputmode="numeric" maxlength="6" placeholder="6 位数字" /></label>
+            <button class="primary" id="pair">连接舰桥</button>
+            ${notice ? `<div class="banner">${notice}</div>` : ""}
+          </section>`;
+        app.querySelector("#pair").onclick = pair;
+      }
+
+      function renderDeck() {
+        const actions = snapshot?.actions || [];
+        const nextKey = actions.map((action) => action.action_name + ":" + action.holdable).join("|");
+        if (!deckReady || nextKey !== actionKey) {
+          actionKey = nextKey;
+          deckReady = true;
+          const groups = new Map();
+          for (const action of actions) {
+            const key = action.category || "other";
+            groups.set(key, [...(groups.get(key) || []), action]);
+          }
+          app.innerHTML = `
+            <section class="deck">
+              <div>
+                <div class="status" id="status"></div>
+                <p class="muted" id="location"></p>
+                <button id="disconnect">断开平板</button>
+                <div class="banner" id="notice" hidden></div>
+              </div>
+              <div id="action-panel">
+                <p class="muted">这里只显示游戏当前开放、且官方遥测允许触发的动作。点一下执行，可按住的动作支持长按。</p>
+                ${actions.length ? [...groups.entries()].map(([category, list]) => `
+                  <div class="group">${CATEGORY_ZH[category] || category}</div>
+                  <div class="actions">
+                    ${list.map((action) => `
+                      <button class="action" data-action="${action.action_name}" data-hold="${action.holdable ? "1" : "0"}">
+                        <span class="name">${ACTION_ZH[action.action_name] || action.action_name}</span>
+                        <span class="code">${action.action_name}${action.holdable ? " · 长按" : ""}</span>
+                      </button>`).join("")}
+                  </div>`).join("") : `<div class="banner">当前没有可用舰船动作。请先在电脑上连接游戏或打开演示航线。</div>`}
+              </div>
+            </section>`;
+          app.querySelector("#disconnect").onclick = disconnect;
+          app.querySelectorAll("[data-action]").forEach((button) => bindAction(button));
+        }
+        const status = app.querySelector("#status");
+        if (status) {
+          status.innerHTML = [
+            gauge("速度", field("speed")),
+            gauge("高度", field("alt")),
+            gauge("护盾", field("shields")),
+            gauge("船体", field("hull")),
+            gauge("起落架", field("gear")),
+            gauge("舱门", field("doors_open")),
+            gauge("舱门锁", field("doors_lock")),
+            gauge("主模式", field("master_mode")),
+          ].join("");
+        }
+        const location = app.querySelector("#location");
+        if (location) location.textContent = snapshot?.location_path || snapshot?.location || "等待舰船数据";
+        const banner = app.querySelector("#notice");
+        if (banner) {
+          banner.hidden = !notice;
+          banner.textContent = notice;
+        }
+      }
+
+      function gauge(label, value) {
+        return `<div class="gauge"><div class="k">${label}</div><div class="v">${value}</div></div>`;
+      }
+
+      function bindAction(button) {
+        let started = 0;
+        const fire = async (holdMs) => {
+          notice = "正在发送…";
+          const pending = app.querySelector("#notice");
+          if (pending) {
+            pending.hidden = false;
+            pending.textContent = notice;
+          }
+          try {
+            const result = await api("/api/action", { action_name: button.dataset.action, hold_ms: holdMs });
+            notice = result.result || "已触发";
+          } catch (err) {
+            notice = String(err.message || err);
+          }
+          const banner = app.querySelector("#notice");
+          if (banner) {
+            banner.hidden = !notice;
+            banner.textContent = notice;
+          }
+        };
+        button.addEventListener("pointerdown", (event) => {
+          event.preventDefault();
+          started = Date.now();
+          button.classList.add("held");
+        });
+        button.addEventListener("pointerup", () => {
+          button.classList.remove("held");
+          const held = Date.now() - started;
+          const hold = button.dataset.hold === "1" && held >= 350 ? held : null;
+          fire(hold);
+        });
+        button.addEventListener("pointercancel", () => button.classList.remove("held"));
+      }
+
+      async function pair() {
+        base = app.querySelector("#host").value.trim().replace(/\/$/, "");
+        const pin = app.querySelector("#pin").value.trim();
+        try {
+          const result = await fetch(base + "/api/pair", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ pin }),
+          }).then(async (res) => {
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || "连接失败");
+            return data;
+          });
+          token = result.token;
+          localStorage.setItem("sct-lan-token", token);
+          localStorage.setItem("sct-lan-base", base);
+          notice = "";
+          startPolling();
+        } catch (err) {
+          notice = String(err.message || err);
+          renderConnect();
+        }
+      }
+
+      async function api(path, body) {
+        const res = await fetch(base + path, {
+          method: body ? "POST" : "GET",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer " + token,
+          },
+          body: body ? JSON.stringify(body) : undefined,
+        });
+        const data = await res.json();
+        if (res.status === 401) {
+          token = "";
+          localStorage.removeItem("sct-lan-token");
+          throw new Error(data.error || "需要重新配对");
+        }
+        if (!res.ok) throw new Error(data.error || "请求失败");
+        return data;
+      }
+
+      async function poll() {
+        try {
+          snapshot = await api("/api/snapshot");
+          linkState.textContent = snapshot.demo ? "已连接 · 演示" : "已连接 · " + (snapshot.status || "在线");
+          linkState.className = "muted ok";
+          shipState.textContent = (snapshot.vehicle_name || "未连接舰船") + " · " + (snapshot.player_name || "—");
+          renderDeck();
+        } catch (err) {
+          linkState.textContent = String(err.message || err);
+          linkState.className = "muted bad";
+          if (!token) renderConnect();
+        }
+      }
+
+      function startPolling() {
+        clearInterval(timer);
+        poll();
+        timer = setInterval(poll, 500);
+      }
+
+      function disconnect() {
+        token = "";
+        localStorage.removeItem("sct-lan-token");
+        clearInterval(timer);
+        snapshot = null;
+        deckReady = false;
+        actionKey = "";
+        linkState.textContent = "未连接电脑";
+        renderConnect();
+      }
+
+      if (token) startPolling();
+      else renderConnect();
+    </script>
+  </body>
+</html>

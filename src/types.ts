@@ -80,12 +80,25 @@ export type SettingsView = {
   arrival_voice_volume: number;
   voice_profile: "ai" | "raw";
   voice_fx: number;
+  voice_pitch: number;
+  voice_style: string;
+  voice_blend_zh: string;
+  voice_blend_en: string;
+  voice_blend: number;
+  voice_chorus: number;
+  voice_metal: number;
+  voice_cabin: number;
+  voice_bright: number;
   arrival_panel_width: number;
   arrival_panel_height: number;
   threat_alert_enabled: boolean;
   threat_voice_enabled: boolean;
   state_voice_enabled: boolean;
   auto_update_enabled: boolean;
+  lan_enabled: boolean;
+  lan_port: number;
+  lan_pin: string;
+  lan_urls: string[];
 };
 
 export type AiProvider = {
@@ -110,6 +123,7 @@ export type VoiceInfo = {
   lang: string;
   gender: string;
   engine: string;
+  styles: string[];
 };
 
 export type PendingAction = {

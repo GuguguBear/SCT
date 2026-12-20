@@ -27,6 +27,9 @@ let chatBusy = false;
 let notice = "";
 let actionFilter = "";
 let voices: VoiceInfo[] = [];
+let voiceFilterZh = "";
+let voiceFilterEn = "";
+let voiceStatus = "";
 let aiProviders: AiProvider[] = [];
 let localModels: string[] = [];
 let cloudModels: string[] = [];
@@ -37,6 +40,8 @@ let pendingUpdate: Update | null = null;
 let updateStatus = "";
 let updateBusy = false;
 let modelRefreshTimer = 0;
+let settingsSaveTimer = 0;
+let settingsSaveStatus = "更改后会自动保存";
 let maximized = false;
 
 const ANN: { id: string; name: string }[] = [
@@ -242,9 +247,19 @@ function settingsPage() {
         <div class="grid cols-2">
           <div class="stack">
             ${panel(
+              "TABLET / LAN",
+              `<div class="form">
+                <label class="check"><input id="lan-enabled" type="checkbox" ${s?.lan_enabled !== false ? "checked" : ""} />启用平板局域网控制</label>
+                <label>局域网端口<input id="lan-port" type="number" min="1024" max="65000" value="${s?.lan_port ?? 29420}" /></label>
+                <label>配对码<input id="lan-pin" inputmode="numeric" maxlength="6" value="${s?.lan_pin ?? ""}" /></label>
+                <p class="muted">推荐用平板。手机或平板连同一个 Wi-Fi 后，打开下面地址，输入配对码即可触摸操作当前官方开放的舰船动作。</p>
+                <p class="muted">${(s?.lan_urls ?? []).map((url) => `<a href="${url}" target="_blank" rel="noreferrer">${url}</a>`).join("<br>") || "正在获取局域网地址"}</p>
+              </div>`,
+            )}
+            ${panel(
               "LINK",
               `<div class="form">
-                <p class="muted">本项目非官方，与 RSI / CIG 无关。遥测默认留在本机。</p>
+                <p class="muted">本项目是遵循 CIG / RSI 开发者条款制作的免费开源第三方 SDK 伴随程序，非官方，与 RSI / CIG 无关。遥测默认留在本机。动作必须由玩家主动触发。</p>
                 <label>地址<input id="endpoint" value="${s?.endpoint ?? "127.0.0.1:2942"}" /></label>
                 <label>遥测口令<input id="passphrase" type="password" placeholder="${s?.passphrase_set ? "已保存，留空则不改" : "从游戏 Options 复制"}" /></label>
                 <label class="check"><input id="overlay-enabled" type="checkbox" ${s?.overlay_enabled ? "checked" : ""} />启用 HUD 覆盖层</label>
@@ -257,7 +272,7 @@ function settingsPage() {
                   <button class="btn" id="overlay-unlock">解锁并调整位置</button>
                   <button class="btn primary" id="overlay-lock">锁定并保存位置</button>
                 </div>
-                <p class="muted">锁定后鼠标会直接交给游戏，移到悬浮层上也不会拖动。需要改位置时先解锁，拖到目标位置后再锁定保存。</p>
+                <p class="muted">解锁后拖到目标位置即可，软件会记住这个位置。锁定后鼠标会直接交给游戏，移到悬浮层上也不会拖动。</p>
               </div>`,
             )}
             ${panel(
@@ -297,22 +312,37 @@ function settingsPage() {
                     <option value="en" ${s?.arrival_voice_mode === "en" ? "selected" : ""}>仅英文</option>
                   </select>
                 </label>
-                <label>中文语音<select id="voice-zh">${voiceOptions("zh", s?.arrival_voice_zh)}</select></label>
-                <label>英文语音<select id="voice-en">${voiceOptions("en", s?.arrival_voice_en)}</select></label>
+                <label>搜索中文语音<input id="voice-filter-zh" value="${voiceFilterZh}" placeholder="晓晓 / 粤语 / 台湾" /></label>
+                <label>中文语音<select id="voice-zh">${voiceOptions("zh", s?.arrival_voice_zh, voiceFilterZh)}</select></label>
+                <label>搜索英文语音<input id="voice-filter-en" value="${voiceFilterEn}" placeholder="Jenny / British / Ava" /></label>
+                <label>英文语音<select id="voice-en">${voiceOptions("en", s?.arrival_voice_en, voiceFilterEn)}</select></label>
+                <div class="toolbar">
+                  <button class="btn" id="refresh-voices">刷新语音列表</button>
+                  <span class="muted" id="voice-status">${voiceStatus || `${voices.length} 个可用声音`}</span>
+                </div>
                 <label>声线风格
                   <select id="voice-profile">
                     <option value="ai" ${s?.voice_profile !== "raw" ? "selected" : ""}>舰载 AI（机械感 + 情绪）</option>
                     <option value="raw" ${s?.voice_profile === "raw" ? "selected" : ""}>原始人声</option>
                   </select>
                 </label>
+                <label>情绪风格<select id="voice-style">${styleOptions(s?.arrival_voice_zh, s?.arrival_voice_en, s?.voice_style)}</select></label>
+                <label>音高 <input id="voice-pitch" type="range" min="-20" max="20" step="1" value="${s?.voice_pitch ?? 0}" /></label>
+                <label>中文混合声<select id="voice-blend-zh">${blendOptions("zh", s?.voice_blend_zh)}</select></label>
+                <label>英文混合声<select id="voice-blend-en">${blendOptions("en", s?.voice_blend_en)}</select></label>
+                <label>混合比例 <input id="voice-blend" type="range" min="0" max="0.85" step="0.05" value="${s?.voice_blend ?? 0}" /></label>
                 <label>科技感强度 <input id="voice-fx" type="range" min="0" max="1" step="0.05" value="${s?.voice_fx ?? 0.62}" /></label>
+                <label>合唱厚度 <input id="voice-chorus" type="range" min="0" max="2" step="0.05" value="${s?.voice_chorus ?? 1}" /></label>
+                <label>金属感 <input id="voice-metal" type="range" min="0" max="2" step="0.05" value="${s?.voice_metal ?? 1}" /></label>
+                <label>舱室回声 <input id="voice-cabin" type="range" min="0" max="2" step="0.05" value="${s?.voice_cabin ?? 1}" /></label>
+                <label>明亮度 <input id="voice-bright" type="range" min="0" max="1" step="0.05" value="${s?.voice_bright ?? 0.55}" /></label>
                 <label>语速 <input id="voice-rate" type="range" min="0.6" max="1.6" step="0.1" value="${s?.arrival_voice_rate ?? 1}" /></label>
                 <label>音量 <input id="voice-volume" type="range" min="0.2" max="1" step="0.05" value="${s?.arrival_voice_volume ?? 1}" /></label>
                 <div class="toolbar">
                   <button class="btn" id="preview-zh">试听中文</button>
                   <button class="btn" id="preview-en">试听英文</button>
                 </div>
-                <p class="muted">默认使用神经语音：到地偏平静，操作确认更利落，威胁告警更紧。断网时自动回退到系统语音，并保留舰载处理。</p>
+                <p class="muted">神经语音覆盖普通话、方言、粤语和多地区英语。可再叠加第二声线、音高、情绪和舰载音效，调出自己的声音。断网时回退到系统语音。</p>
               </div>`,
             )}
             ${panel(
@@ -324,17 +354,7 @@ function settingsPage() {
                     <option value="cloud" ${s?.ai_mode === "cloud" ? "selected" : ""}>云端</option>
                   </select>
                 </label>
-                <label>本地厂家
-                  <select id="local-provider">${providerOptions(true, detectLocalProvider(s?.local_base_url))}</select>
-                </label>
-                <label>本地地址<input id="local-url" value="${s?.local_base_url ?? ""}" /></label>
-                <label>本地模型
-                  <select id="local-model">${modelOptions(localModels, s?.local_model)}</select>
-                </label>
-                <div class="toolbar">
-                  <button class="btn" id="refresh-local-models">刷新本地模型</button>
-                  <span class="muted" id="local-model-status">${localModelStatus}</span>
-                </div>
+                ${s?.ai_mode === "cloud" ? `
                 <label>云端厂家
                   <select id="cloud-provider">${providerOptions(false, s?.cloud_provider ?? "openai")}</select>
                 </label>
@@ -348,15 +368,28 @@ function settingsPage() {
                 </div>
                 <label>云端 API Key<input id="cloud-key" type="password" placeholder="${s?.cloud_api_key_set ? "已保存，留空则不改" : "sk-..."}" /></label>
                 <label class="check"><input id="share-cloud" type="checkbox" ${s?.share_telemetry_with_cloud ? "checked" : ""} />允许向云端 AI 发送遥测摘要</label>
+                ` : `
+                <label>本地厂家
+                  <select id="local-provider">${providerOptions(true, detectLocalProvider(s?.local_base_url))}</select>
+                </label>
+                <label>本地地址<input id="local-url" value="${s?.local_base_url ?? ""}" /></label>
+                <label>本地模型
+                  <select id="local-model">${modelOptions(localModels, s?.local_model)}</select>
+                </label>
+                <div class="toolbar">
+                  <button class="btn" id="refresh-local-models">刷新本地模型</button>
+                  <span class="muted" id="local-model-status">${localModelStatus}</span>
+                </div>
+                `}
                 <label class="check"><input id="voice-enabled" type="checkbox" ${s?.voice_enabled ? "checked" : ""} />启用语音输入</label>
                 <label class="check"><input id="speak-replies" type="checkbox" ${s?.speak_replies ? "checked" : ""} />朗读 AI 回复</label>
-                <p class="muted">打开设置后会自动拉取厂家最新模型。厂家上新后，点刷新或重新进入设置即可看到。</p>
+                <p class="muted">${s?.ai_mode === "cloud" ? "当前只显示云端模型需要填写的内容。打开设置后会自动拉取厂家最新模型。" : "当前只显示本地模型需要填写的内容。打开设置后会自动拉取本机已安装模型。"}</p>
               </div>`,
             )}
           </div>
         </div>
       </div>
-      <div class="settings-save"><button class="btn primary" id="save-settings">保存设置</button></div>
+      <div class="settings-save"><span class="muted" id="settings-save-status">${settingsSaveStatus}</span></div>
     </div>
   `;
 }
@@ -454,9 +487,9 @@ function bind() {
     pending = null;
     render();
   });
-  app.querySelector("#save-settings")?.addEventListener("click", saveSettings);
   app.querySelector("#check-update")?.addEventListener("click", () => checkForUpdate(true));
   app.querySelector("#install-update")?.addEventListener("click", () => installUpdate());
+  app.querySelector("#ai-mode")?.addEventListener("change", () => switchAiMode());
   app.querySelector("#refresh-local-models")?.addEventListener("click", () => refreshLocalModels());
   app.querySelector("#refresh-cloud-models")?.addEventListener("click", () => refreshCloudModels());
   app.querySelector("#cloud-provider")?.addEventListener("change", () => {
@@ -464,6 +497,7 @@ function bind() {
     const provider = aiProviders.find((item) => item.id === id);
     const url = app.querySelector<HTMLInputElement>("#cloud-url");
     if (provider && provider.base_url && url) url.value = provider.base_url;
+    scheduleSettingsSave(true);
     refreshCloudModels();
   });
   app.querySelector("#local-provider")?.addEventListener("change", () => {
@@ -471,9 +505,11 @@ function bind() {
     const provider = aiProviders.find((item) => item.id === id);
     const url = app.querySelector<HTMLInputElement>("#local-url");
     if (provider && provider.base_url && url) url.value = provider.base_url;
+    scheduleSettingsSave(true);
     refreshLocalModels();
   });
   if (page === "settings") {
+    bindSettingsAutosave();
     refreshAiCatalog().catch(() => undefined);
     window.clearTimeout(modelRefreshTimer);
     modelRefreshTimer = window.setTimeout(() => {
@@ -482,12 +518,12 @@ function bind() {
   }
   app.querySelector("#overlay-unlock")?.addEventListener("click", async () => {
     settings = await api.unlockOverlay();
-    notice = "悬浮层已解锁，可拖动调整位置。调好后请锁定并保存。";
+    notice = "悬浮层已解锁，拖到目标位置后会自动记住。调好后请再锁定。";
     render();
   });
   app.querySelector("#overlay-lock")?.addEventListener("click", async () => {
     settings = await api.lockOverlay();
-    notice = "悬浮层位置已锁定并保存。";
+    notice = "悬浮层位置已保存并锁定。";
     page = "dash";
     render();
   });
@@ -499,6 +535,47 @@ function bind() {
     await saveSettingsQuiet();
     await api.previewVoice("en");
   });
+  app.querySelector("#refresh-voices")?.addEventListener("click", () => refreshVoices());
+  app.querySelector("#voice-filter-zh")?.addEventListener("input", (event) => {
+    voiceFilterZh = (event.target as HTMLInputElement).value;
+    refreshVoiceSelects();
+  });
+  app.querySelector("#voice-filter-en")?.addEventListener("input", (event) => {
+    voiceFilterEn = (event.target as HTMLInputElement).value;
+    refreshVoiceSelects();
+  });
+  app.querySelector("#voice-zh")?.addEventListener("change", () => refreshStyleSelect());
+  app.querySelector("#voice-en")?.addEventListener("change", () => refreshStyleSelect());
+}
+
+async function refreshVoices() {
+  voiceStatus = "正在拉取最新语音…";
+  render();
+  try {
+    voices = await api.listVoices();
+    voiceStatus = `已更新 ${voices.length} 个声音`;
+  } catch (err) {
+    voiceStatus = `刷新失败：${String(err)}`;
+  }
+  render();
+}
+
+function refreshVoiceSelects() {
+  const zh = app.querySelector<HTMLSelectElement>("#voice-zh");
+  const en = app.querySelector<HTMLSelectElement>("#voice-en");
+  const blendZh = app.querySelector<HTMLSelectElement>("#voice-blend-zh");
+  const blendEn = app.querySelector<HTMLSelectElement>("#voice-blend-en");
+  if (zh) zh.innerHTML = voiceOptions("zh", zh.value || settings?.arrival_voice_zh, voiceFilterZh);
+  if (en) en.innerHTML = voiceOptions("en", en.value || settings?.arrival_voice_en, voiceFilterEn);
+  if (blendZh) blendZh.innerHTML = blendOptions("zh", blendZh.value || settings?.voice_blend_zh);
+  if (blendEn) blendEn.innerHTML = blendOptions("en", blendEn.value || settings?.voice_blend_en);
+}
+
+function refreshStyleSelect() {
+  const style = app.querySelector<HTMLSelectElement>("#voice-style");
+  const zh = app.querySelector<HTMLSelectElement>("#voice-zh")?.value;
+  const en = app.querySelector<HTMLSelectElement>("#voice-en")?.value;
+  if (style) style.innerHTML = styleOptions(zh, en, style.value || settings?.voice_style);
 }
 
 function detectLocalProvider(url?: string) {
@@ -574,43 +651,127 @@ async function refreshAiCatalog() {
     fillSelect("local-provider", providerOptions(true, detectLocalProvider(settings?.local_base_url)));
     fillSelect("cloud-provider", providerOptions(false, settings?.cloud_provider ?? "openai"), settings?.cloud_provider);
   }
-  await Promise.all([refreshLocalModels(), refreshCloudModels()]);
+  if (settings?.ai_mode === "cloud") {
+    await refreshCloudModels();
+  } else {
+    await refreshLocalModels();
+  }
 }
 
-function voiceOptions(lang: "zh" | "en", selected?: string) {
-  const list = voices.filter((voice) => voice.lang.toLowerCase().startsWith(lang));
+function switchAiMode() {
+  if (!settings) return;
+  const next = settingsPatch();
+  settings = {
+    ...settings,
+    ai_mode: next.ai_mode === "cloud" ? "cloud" : "local",
+    local_base_url: next.local_base_url || settings.local_base_url,
+    local_model: next.local_model || settings.local_model,
+    cloud_provider: next.cloud_provider || settings.cloud_provider,
+    cloud_base_url: next.cloud_base_url || settings.cloud_base_url,
+    cloud_model: next.cloud_model || settings.cloud_model,
+    share_telemetry_with_cloud: next.share_telemetry_with_cloud,
+    voice_enabled: next.voice_enabled,
+    speak_replies: next.speak_replies,
+    cloud_api_key_set: settings.cloud_api_key_set || Boolean(next.cloud_api_key),
+  };
+  render();
+  scheduleSettingsSave(true);
+}
+
+function voiceOptions(lang: "zh" | "en", selected?: string, filter = "") {
+  const list = filteredVoices(lang, filter);
   if (!list.length) return `<option value="">未找到${lang === "zh" ? "中文" : "英文"}语音</option>`;
-  return list
-    .map((voice) => {
-      const mark = voice.id === selected ? "selected" : "";
-      return `<option value="${voice.id}" ${mark}>${voice.name} · ${voice.lang}</option>`;
+  const groups = new Map<string, VoiceInfo[]>();
+  for (const voice of list) {
+    const key = voice.engine === "neural" ? `神经 · ${voice.lang}` : voice.engine === "onecore" ? "系统 OneCore" : "系统 Desktop";
+    const bucket = groups.get(key) ?? [];
+    bucket.push(voice);
+    groups.set(key, bucket);
+  }
+  return [...groups.entries()]
+    .map(([label, items]) => {
+      const options = items
+        .map((voice) => {
+          const mark = voice.id === selected ? "selected" : "";
+          return `<option value="${voice.id}" ${mark}>${voice.name}</option>`;
+        })
+        .join("");
+      return `<optgroup label="${label}">${options}</optgroup>`;
     })
+    .join("");
+}
+
+function filteredVoices(lang: "zh" | "en", filter: string) {
+  const needle = filter.trim().toLowerCase();
+  return voices.filter((voice) => {
+    if (!voice.lang.toLowerCase().startsWith(lang)) return false;
+    if (!needle) return true;
+    return `${voice.name} ${voice.lang} ${voice.id}`.toLowerCase().includes(needle);
+  });
+}
+
+function blendOptions(lang: "zh" | "en", selected?: string) {
+  const none = `<option value="" ${!selected ? "selected" : ""}>不混合</option>`;
+  return none + voiceOptions(lang, selected, lang === "zh" ? voiceFilterZh : voiceFilterEn);
+}
+
+function styleOptions(zhId?: string, enId?: string, selected?: string) {
+  const styles = new Set<string>();
+  for (const id of [zhId, enId]) {
+    const voice = voices.find((item) => item.id === id);
+    for (const style of voice?.styles ?? []) styles.add(style);
+  }
+  const current = selected || "auto";
+  const labels: Record<string, string> = {
+    auto: "跟随场景自动",
+    calm: "平静",
+    assistant: "助理",
+    gentle: "温和",
+    cheerful: "轻快",
+    chat: "闲聊",
+    serious: "严肃",
+    fearful: "紧张",
+    sad: "低沉",
+    angry: "强硬",
+    friendly: "友好",
+    narration: "叙述",
+    newscast: "播报",
+    customerservice: "客服",
+    whisper: "耳语",
+    whispering: "耳语",
+    affectionate: "柔和",
+    hopeful: "期待",
+    sports: "激情",
+  };
+  return ["auto", ...styles]
+    .map((style) => `<option value="${style}" ${style === current ? "selected" : ""}>${labels[style] ?? style}</option>`)
     .join("");
 }
 
 function settingsPatch() {
   const val = (id: string) => app.querySelector<HTMLInputElement | HTMLSelectElement>(`#${id}`)?.value ?? "";
   const checked = (id: string) => app.querySelector<HTMLInputElement>(`#${id}`)?.checked ?? false;
+  const present = (id: string) => Boolean(app.querySelector(`#${id}`));
   return {
     endpoint: val("endpoint"),
     passphrase: val("passphrase"),
-    ai_mode: val("ai-mode"),
-    local_base_url: val("local-url"),
-    local_model: val("local-model"),
-    cloud_provider: val("cloud-provider") || "openai",
-    cloud_base_url: val("cloud-url"),
-    cloud_model: val("cloud-model"),
-    cloud_api_key: val("cloud-key"),
-    share_telemetry_with_cloud: checked("share-cloud"),
+    ai_mode: val("ai-mode") || settings?.ai_mode || "local",
+    local_base_url: present("local-url") ? val("local-url") : settings?.local_base_url ?? "",
+    local_model: present("local-model") ? val("local-model") : settings?.local_model ?? "",
+    cloud_provider: present("cloud-provider") ? val("cloud-provider") || "openai" : settings?.cloud_provider ?? "openai",
+    cloud_base_url: present("cloud-url") ? val("cloud-url") : settings?.cloud_base_url ?? "",
+    cloud_model: present("cloud-model") ? val("cloud-model") : settings?.cloud_model ?? "",
+    cloud_api_key: present("cloud-key") ? val("cloud-key") : "",
+    share_telemetry_with_cloud: present("share-cloud") ? checked("share-cloud") : settings?.share_telemetry_with_cloud ?? false,
     voice_enabled: checked("voice-enabled"),
     speak_replies: checked("speak-replies"),
-    overlay_enabled: checked("overlay-enabled"),
-    overlay_locked: checked("overlay-locked"),
-    overlay_click_through: checked("overlay-locked"),
-    overlay_x: Number(val("overlay-x") || 24),
-    overlay_y: Number(val("overlay-y") || 24),
-    overlay_width: Number(val("overlay-width") || 460),
-    overlay_height: Number(val("overlay-height") || 280),
+    overlay_enabled: present("overlay-enabled") ? checked("overlay-enabled") : settings?.overlay_enabled ?? false,
+    overlay_locked: present("overlay-locked") ? checked("overlay-locked") : settings?.overlay_locked ?? true,
+    overlay_click_through: present("overlay-locked") ? checked("overlay-locked") : settings?.overlay_locked ?? true,
+    overlay_x: present("overlay-x") ? Number(val("overlay-x") || settings?.overlay_x || 24) : settings?.overlay_x ?? 24,
+    overlay_y: present("overlay-y") ? Number(val("overlay-y") || settings?.overlay_y || 24) : settings?.overlay_y ?? 24,
+    overlay_width: present("overlay-width") ? Number(val("overlay-width") || settings?.overlay_width || 460) : settings?.overlay_width ?? 460,
+    overlay_height: present("overlay-height") ? Number(val("overlay-height") || settings?.overlay_height || 280) : settings?.overlay_height ?? 280,
     arrival_alert_enabled: checked("arrival-alert"),
     arrival_voice_enabled: checked("arrival-voice"),
     arrival_voice_mode: val("voice-mode"),
@@ -620,17 +781,68 @@ function settingsPatch() {
     arrival_voice_volume: Number(val("voice-volume") || 1),
     voice_profile: val("voice-profile") || "ai",
     voice_fx: Number(val("voice-fx") || 0.62),
+    voice_pitch: Number(val("voice-pitch") || 0),
+    voice_style: val("voice-style") || "auto",
+    voice_blend_zh: val("voice-blend-zh"),
+    voice_blend_en: val("voice-blend-en"),
+    voice_blend: Number(val("voice-blend") || 0),
+    voice_chorus: Number(val("voice-chorus") === "" ? 1 : val("voice-chorus")),
+    voice_metal: Number(val("voice-metal") === "" ? 1 : val("voice-metal")),
+    voice_cabin: Number(val("voice-cabin") === "" ? 1 : val("voice-cabin")),
+    voice_bright: Number(val("voice-bright") === "" ? 0.55 : val("voice-bright")),
     arrival_panel_width: Number(val("arrival-width") || 920),
     arrival_panel_height: Number(val("arrival-height") || 280),
     threat_alert_enabled: checked("threat-alert"),
     threat_voice_enabled: checked("threat-voice"),
     state_voice_enabled: checked("state-voice"),
     auto_update_enabled: checked("auto-update"),
+    lan_enabled: present("lan-enabled") ? checked("lan-enabled") : settings?.lan_enabled ?? true,
+    lan_port: present("lan-port") ? Number(val("lan-port") || settings?.lan_port || 29420) : settings?.lan_port ?? 29420,
+    lan_pin: present("lan-pin") ? val("lan-pin") : settings?.lan_pin ?? "",
   };
 }
 
+function bindSettingsAutosave() {
+  const root = app.querySelector(".settings-scroll");
+  if (!root) return;
+  root.addEventListener("change", (event) => {
+    const target = event.target as HTMLElement | null;
+    if (!target || target.id.startsWith("voice-filter")) return;
+    if (target.id === "ai-mode") return;
+    scheduleSettingsSave(true);
+  });
+  root.addEventListener("input", (event) => {
+    const target = event.target as HTMLInputElement | null;
+    if (!target || target.tagName !== "INPUT") return;
+    if (target.type === "checkbox") return;
+    if (target.id.startsWith("voice-filter")) return;
+    scheduleSettingsSave(target.type === "range" ? true : false);
+  });
+}
+
+function scheduleSettingsSave(immediate: boolean) {
+  if (page !== "settings") return;
+  window.clearTimeout(settingsSaveTimer);
+  settingsSaveStatus = "正在保存…";
+  updateSettingsSaveStatus();
+  settingsSaveTimer = window.setTimeout(() => {
+    saveSettingsQuiet().catch((err) => {
+      settingsSaveStatus = `保存失败：${String(err)}`;
+      updateSettingsSaveStatus();
+    });
+  }, immediate ? 120 : 450);
+}
+
+function updateSettingsSaveStatus() {
+  const status = app.querySelector("#settings-save-status");
+  if (status) status.textContent = settingsSaveStatus;
+}
+
 async function saveSettingsQuiet() {
+  if (page !== "settings" || !app.querySelector("#endpoint")) return;
   settings = await api.saveSettings(settingsPatch());
+  settingsSaveStatus = "已自动保存";
+  updateSettingsSaveStatus();
 }
 
 async function sendChat() {
@@ -684,13 +896,6 @@ function speak(text: string) {
     window.speechSynthesis.cancel();
     window.speechSynthesis.speak(utter);
   });
-}
-
-async function saveSettings() {
-  settings = await api.saveSettings(settingsPatch());
-  notice = "设置已保存。";
-  page = "dash";
-  render();
 }
 
 function escapeHtml(text: string) {

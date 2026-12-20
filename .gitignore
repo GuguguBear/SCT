@@ -15,3 +15,8 @@ _research
 *.key.pub
 .env
 .env.*
+android-apk/.gradle
+android-apk/build
+android-apk/app/build
+android-apk/local.properties
+release/*.apk

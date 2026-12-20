@@ -1,4 +1,6 @@
-use crate::voice_fx::{apply_ai_fx, SpeakTone};
+use crate::neural_tts::CatalogVoice;
+use crate::voice_fx::{apply_ai_fx, FxTune, SpeakTone};
+use parking_lot::Mutex as CatalogMutex;
 use rodio::Source;
 use serde::Serialize;
 use std::{
@@ -17,36 +19,56 @@ pub struct VoiceInfo {
     pub lang: String,
     pub gender: String,
     pub engine: String,
+    pub styles: Vec<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct VoiceTune {
+    pub rate: f32,
+    pub volume: f32,
+    pub pitch: f32,
+    pub style: String,
+    pub profile: String,
+    pub fx: FxTune,
+    pub blend_voice: String,
+    pub blend: f32,
 }
 
 static SPEAK_LOCK: Mutex<()> = Mutex::new(());
+static CATALOG: CatalogMutex<Option<Vec<CatalogVoice>>> = CatalogMutex::new(None);
 
-pub fn list_voices() -> Vec<VoiceInfo> {
-    let mut voices = neural_voices();
-    voices.extend(list_onecore());
-    voices.extend(list_desktop());
+pub async fn list_voices() -> Vec<VoiceInfo> {
+    let catalog = match crate::neural_tts::fetch_catalog().await {
+        Ok(list) => {
+            *CATALOG.lock() = Some(list.clone());
+            list
+        }
+        Err(_) => CATALOG
+            .lock()
+            .clone()
+            .unwrap_or_else(crate::neural_tts::fallback_catalog),
+    };
+    let local = tokio::task::spawn_blocking(|| {
+        let mut voices = list_onecore();
+        voices.extend(list_desktop());
+        voices
+    })
+    .await
+    .unwrap_or_default();
+    let mut voices: Vec<VoiceInfo> = catalog.into_iter().map(from_catalog).collect();
+    voices.extend(local);
     voices.dedup_by(|a, b| a.id == b.id);
     voices
 }
 
-fn neural_voices() -> Vec<VoiceInfo> {
-    vec![
-        neural("zh-CN-XiaoxiaoNeural", "晓晓 · 舰载神经", "zh-CN", "Female"),
-        neural("zh-CN-YunxiNeural", "云希 · 舰载神经", "zh-CN", "Male"),
-        neural("zh-CN-YunyangNeural", "云扬 · 舰载神经", "zh-CN", "Male"),
-        neural("en-US-JennyNeural", "Jenny · Ship AI", "en-US", "Female"),
-        neural("en-US-AriaNeural", "Aria · Ship AI", "en-US", "Female"),
-        neural("en-US-GuyNeural", "Guy · Ship AI", "en-US", "Male"),
-    ]
-}
-
-fn neural(id: &str, name: &str, lang: &str, gender: &str) -> VoiceInfo {
+fn from_catalog(voice: CatalogVoice) -> VoiceInfo {
     VoiceInfo {
-        id: format!("neural:{id}"),
-        name: name.into(),
-        lang: lang.into(),
-        gender: gender.into(),
+        id: format!("neural:{}", voice.short_name),
+        name: voice.name,
+        lang: voice.lang,
+        gender: voice.gender,
         engine: "neural".into(),
+        styles: voice.styles,
     }
 }
 
@@ -58,21 +80,13 @@ pub fn default_en_voice() -> String {
     "neural:en-US-JennyNeural".into()
 }
 
-pub fn speak(
-    text: &str,
-    voice_id: &str,
-    rate: f32,
-    volume: f32,
-    profile: &str,
-    fx_amount: f32,
-    tone: SpeakTone,
-) -> Result<(), String> {
+pub fn speak(text: &str, voice_id: &str, tune: &VoiceTune, tone: SpeakTone) -> Result<(), String> {
     if text.trim().is_empty() {
         return Ok(());
     }
     let _guard = SPEAK_LOCK.lock().map_err(|e| e.to_string())?;
-    let audio = synthesize(text, voice_id, rate, volume, tone)?;
-    play_audio(&audio, volume, profile, fx_amount, tone)
+    let (samples, sample_rate) = render(text, voice_id, tune, tone)?;
+    play_samples(samples, sample_rate, tune.volume)
 }
 
 fn list_onecore() -> Vec<VoiceInfo> {
@@ -103,6 +117,7 @@ fn list_onecore() -> Vec<VoiceInfo> {
                 lang: lang.to_owned(),
                 gender: gender.to_owned(),
                 engine: "onecore".into(),
+                styles: Vec::new(),
             })
         })
         .collect()
@@ -135,20 +150,50 @@ fn list_desktop() -> Vec<VoiceInfo> {
                 lang: lang.to_owned(),
                 gender: gender.to_owned(),
                 engine: "desktop".into(),
+                styles: Vec::new(),
             })
         })
         .collect()
 }
 
-fn synthesize(
+fn render(
     text: &str,
     voice_id: &str,
-    rate: f32,
-    volume: f32,
+    tune: &VoiceTune,
     tone: SpeakTone,
-) -> Result<Vec<u8>, String> {
+) -> Result<(Vec<f32>, u32), String> {
+    let (mut samples, sample_rate) = decode_voice(text, voice_id, tune, tone)?;
+    if tune.blend > 0.01 && !tune.blend_voice.is_empty() && tune.blend_voice != voice_id {
+        if let Ok((other, other_rate)) = decode_voice(text, &tune.blend_voice, tune, tone) {
+            let mixed = resample(&other, other_rate, sample_rate);
+            let blend = tune.blend.clamp(0.0, 0.85);
+            let len = samples.len().max(mixed.len());
+            samples.resize(len, 0.0);
+            for i in 0..len {
+                let b = *mixed.get(i).unwrap_or(&0.0);
+                samples[i] = samples[i] * (1.0 - blend) + b * blend;
+            }
+        }
+    }
+    if tune.profile != "raw" {
+        apply_ai_fx(&mut samples, sample_rate, tune.fx, tone);
+    }
+    Ok((samples, sample_rate))
+}
+
+fn decode_voice(
+    text: &str,
+    voice_id: &str,
+    tune: &VoiceTune,
+    tone: SpeakTone,
+) -> Result<(Vec<f32>, u32), String> {
+    let audio = synthesize(text, voice_id, tune, tone)?;
+    decode_mono(&audio)
+}
+
+fn synthesize(text: &str, voice_id: &str, tune: &VoiceTune, tone: SpeakTone) -> Result<Vec<u8>, String> {
     if voice_id.starts_with("neural:") {
-        match crate::neural_tts::synthesize(text, voice_id, rate, tone) {
+        match crate::neural_tts::synthesize(text, voice_id, tune.rate, tune.pitch, &tune.style, tone) {
             Ok(audio) => return Ok(audio),
             Err(_) => {
                 let fallback = if voice_id.contains("zh-") {
@@ -156,11 +201,44 @@ fn synthesize(
                 } else {
                     local_en_fallback()
                 };
-                return synthesize_local(text, &fallback, rate, volume);
+                return synthesize_local(text, &fallback, tune.rate, tune.volume);
             }
         }
     }
-    synthesize_local(text, voice_id, rate, volume)
+    synthesize_local(text, voice_id, tune.rate, tune.volume)
+}
+
+fn decode_mono(bytes: &[u8]) -> Result<(Vec<f32>, u32), String> {
+    let cursor = Cursor::new(bytes.to_vec());
+    let decoder = rodio::Decoder::new(cursor).map_err(|e| e.to_string())?;
+    let channels = decoder.channels();
+    let sample_rate = decoder.sample_rate();
+    let mut samples: Vec<f32> = decoder.convert_samples::<f32>().collect();
+    if channels > 1 {
+        samples = samples
+            .chunks(channels as usize)
+            .map(|frame| frame.iter().sum::<f32>() / channels as f32)
+            .collect();
+    }
+    Ok((samples, sample_rate))
+}
+
+fn resample(samples: &[f32], from: u32, to: u32) -> Vec<f32> {
+    if from == to || samples.is_empty() {
+        return samples.to_vec();
+    }
+    let ratio = from as f32 / to as f32;
+    let out_len = ((samples.len() as f32) / ratio).round() as usize;
+    (0..out_len)
+        .map(|i| {
+            let src = i as f32 * ratio;
+            let idx = src.floor() as usize;
+            let frac = src - idx as f32;
+            let a = samples.get(idx).copied().unwrap_or(0.0);
+            let b = samples.get(idx + 1).copied().unwrap_or(a);
+            a + (b - a) * frac
+        })
+        .collect()
 }
 
 fn synthesize_local(text: &str, voice_id: &str, rate: f32, volume: f32) -> Result<Vec<u8>, String> {
@@ -260,27 +338,7 @@ fn synthesize_desktop(text: &str, voice_name: &str, rate: f32, volume: f32) -> R
     Ok(bytes)
 }
 
-fn play_audio(
-    bytes: &[u8],
-    volume: f32,
-    profile: &str,
-    fx_amount: f32,
-    tone: SpeakTone,
-) -> Result<(), String> {
-    let cursor = Cursor::new(bytes.to_vec());
-    let decoder = rodio::Decoder::new(cursor).map_err(|e| e.to_string())?;
-    let channels = decoder.channels();
-    let sample_rate = decoder.sample_rate();
-    let mut samples: Vec<f32> = decoder.convert_samples::<f32>().collect();
-    if channels > 1 {
-        samples = samples
-            .chunks(channels as usize)
-            .map(|frame| frame.iter().sum::<f32>() / channels as f32)
-            .collect();
-    }
-    if profile != "raw" {
-        apply_ai_fx(&mut samples, sample_rate, fx_amount, tone);
-    }
+fn play_samples(mut samples: Vec<f32>, sample_rate: u32, volume: f32) -> Result<(), String> {
     let volume = volume.clamp(0.0, 1.0);
     for sample in samples.iter_mut() {
         *sample *= volume;

@@ -7,17 +7,34 @@ const TRUSTED_CLIENT_TOKEN: &str = "6A5AA1D4EAFF4E9FB37E23D68491D6F4";
 const CHROMIUM_FULL_VERSION: &str = "143.0.3650.75";
 const WIN_EPOCH: f64 = 11_644_473_600.0;
 
-pub fn synthesize(text: &str, voice: &str, rate: f32, tone: SpeakTone) -> Result<Vec<u8>, String> {
+pub fn synthesize(
+    text: &str,
+    voice: &str,
+    rate: f32,
+    pitch: f32,
+    style: &str,
+    tone: SpeakTone,
+) -> Result<Vec<u8>, String> {
     let voice_name = voice.trim_start_matches("neural:");
-    let lang = if voice_name.starts_with("zh-") {
-        "zh-CN"
-    } else {
-        "en-US"
-    };
-    let ssml = build_ssml(text, voice_name, lang, rate, tone);
+    let lang = locale_of(voice_name);
+    let ssml = build_ssml(text, voice_name, &lang, rate, pitch, style, tone);
     match synthesize_ssml(&ssml) {
         Ok(audio) => Ok(audio),
-        Err(_) => synthesize_ssml(&plain_ssml(text, voice_name, lang, rate)),
+        Err(_) => synthesize_ssml(&plain_ssml(text, voice_name, &lang, rate, pitch)),
+    }
+}
+
+pub fn locale_of(voice_name: &str) -> String {
+    if let Some(idx) = voice_name.rfind('-') {
+        let prefix = &voice_name[..idx];
+        if prefix.contains('-') {
+            return prefix.to_string();
+        }
+    }
+    if voice_name.starts_with("zh-") {
+        "zh-CN".into()
+    } else {
+        "en-US".into()
     }
 }
 
@@ -98,17 +115,26 @@ fn synthesize_ssml(ssml: &str) -> Result<Vec<u8>, String> {
     }
 }
 
-fn build_ssml(text: &str, voice: &str, lang: &str, rate: f32, tone: SpeakTone) -> String {
-    let style = style_for(voice, tone);
-    let (prosody_rate, pitch) = match tone {
-        SpeakTone::Calm => ("-4%", "-1%"),
-        SpeakTone::Confirm => ("+2%", "0%"),
-        SpeakTone::Chat => ("0%", "0%"),
-        SpeakTone::Urgent => ("+10%", "+2%"),
+fn build_ssml(
+    text: &str,
+    voice: &str,
+    lang: &str,
+    rate: f32,
+    pitch: f32,
+    style: &str,
+    tone: SpeakTone,
+) -> String {
+    let style = resolve_style(voice, style, tone);
+    let (prosody_rate, tone_pitch) = match tone {
+        SpeakTone::Calm => ("-4%", -1.0),
+        SpeakTone::Confirm => ("+2%", 0.0),
+        SpeakTone::Chat => ("0%", 0.0),
+        SpeakTone::Urgent => ("+10%", 2.0),
     };
     let rate_pct = (((rate.clamp(0.5, 2.0) - 1.0) * 100.0).round() as i32).clamp(-40, 40);
+    let pitch_pct = (pitch.clamp(-20.0, 20.0) + tone_pitch).round() as i32;
     let body = format!(
-        "<prosody rate='{prosody_rate}' pitch='{pitch}'>{}</prosody>",
+        "<prosody rate='{prosody_rate}' pitch='{pitch_pct:+}%'>{}</prosody>",
         xml_escape(text)
     );
     let inner = if let Some(style) = style {
@@ -121,33 +147,71 @@ fn build_ssml(text: &str, voice: &str, lang: &str, rate: f32, tone: SpeakTone) -
     )
 }
 
-fn plain_ssml(text: &str, voice: &str, lang: &str, rate: f32) -> String {
+fn plain_ssml(text: &str, voice: &str, lang: &str, rate: f32, pitch: f32) -> String {
     let rate_pct = (((rate.clamp(0.5, 2.0) - 1.0) * 100.0).round() as i32).clamp(-40, 40);
+    let pitch_pct = pitch.clamp(-20.0, 20.0).round() as i32;
     format!(
-        "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='{lang}'><voice name='{voice}'><prosody rate='{rate_pct:+}%'>{}</prosody></voice></speak>",
+        "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='{lang}'><voice name='{voice}'><prosody rate='{rate_pct:+}%' pitch='{pitch_pct:+}%'>{}</prosody></voice></speak>",
         xml_escape(text)
     )
 }
 
-fn style_for(voice: &str, tone: SpeakTone) -> Option<&'static str> {
+fn resolve_style(voice: &str, requested: &str, tone: SpeakTone) -> Option<String> {
+    let styles = styles_for(voice);
+    if requested != "auto" && !requested.is_empty() && styles.iter().any(|style| style == requested) {
+        return Some(requested.to_string());
+    }
+    style_for(voice, tone).map(str::to_string)
+}
+
+pub fn styles_for(voice: &str) -> Vec<String> {
     let styles: &[&str] = if voice.contains("Xiaoxiao") {
-        &["calm", "assistant", "gentle", "serious", "fearful", "chat"]
+        &[
+            "calm", "assistant", "gentle", "cheerful", "chat", "serious", "fearful", "sad",
+            "angry", "affectionate", "newscast", "customerservice", "whisper",
+        ]
+    } else if voice.contains("Xiaoyi") {
+        &["cheerful", "gentle", "serious", "sad", "angry", "fearful", "affectionate"]
+    } else if voice.contains("Yunjian") {
+        &["calm", "cheerful", "serious", "sad", "angry", "narration", "sports"]
     } else if voice.contains("Yunxi") {
-        &["calm", "assistant", "serious", "fearful", "chat", "narration"]
-    } else if voice.contains("Jenny") || voice.contains("Aria") {
-        &["assistant", "friendly", "chat", "customerservice", "hopeful"]
+        &[
+            "calm", "assistant", "cheerful", "chat", "serious", "fearful", "sad", "angry",
+            "narration", "newscast",
+        ]
+    } else if voice.contains("Yunyang") {
+        &["serious", "customerservice", "narration", "newscast"]
+    } else if voice.contains("Jenny") {
+        &[
+            "assistant", "chat", "customerservice", "friendly", "cheerful", "hopeful",
+            "newscast", "sad", "angry", "whispering",
+        ]
+    } else if voice.contains("Aria") {
+        &[
+            "chat", "customerservice", "narration", "newscast", "friendly", "cheerful",
+            "hopeful", "sad", "angry", "whispering",
+        ]
     } else if voice.contains("Guy") {
-        &["assistant", "newscast", "serious"]
+        &["newscast", "friendly", "cheerful", "serious", "sad", "angry"]
+    } else if voice.contains("Ava") || voice.contains("Andrew") || voice.contains("Emma") || voice.contains("Brian") {
+        &["assistant", "friendly", "chat", "cheerful"]
     } else {
         &[]
     };
+    styles.iter().map(|style| (*style).to_string()).collect()
+}
+
+fn style_for(voice: &str, tone: SpeakTone) -> Option<&'static str> {
+    let styles = styles_for(voice);
     let wanted = match tone {
         SpeakTone::Calm => ["calm", "gentle", "friendly", "assistant"],
         SpeakTone::Confirm => ["assistant", "calm", "friendly", "newscast"],
         SpeakTone::Chat => ["chat", "assistant", "friendly", "calm"],
         SpeakTone::Urgent => ["serious", "fearful", "assistant", "newscast"],
     };
-    wanted.into_iter().find(|style| styles.contains(style))
+    wanted
+        .into_iter()
+        .find(|style| styles.iter().any(|item| item == style))
 }
 
 fn xml_escape(text: &str) -> String {
@@ -442,6 +506,203 @@ fn cs64_digest(data: &[u8], digest: &[u8; 32]) -> [u8; 8] {
     out
 }
 
+#[derive(Clone, Debug)]
+pub struct CatalogVoice {
+    pub short_name: String,
+    pub name: String,
+    pub lang: String,
+    pub gender: String,
+    pub styles: Vec<String>,
+}
+
+pub async fn fetch_catalog() -> Result<Vec<CatalogVoice>, String> {
+    let url = format!(
+        "https://speech.platform.bing.com/consumer/speech/synthesize/readaloud/voices/list?trustedclienttoken={TRUSTED_CLIENT_TOKEN}"
+    );
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(12))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let response = client
+        .get(url)
+        .header(
+            "User-Agent",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0",
+        )
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !response.status().is_success() {
+        return Err(format!("语音目录请求失败: {}", response.status()));
+    }
+    let rows: Vec<EdgeVoice> = response.json().await.map_err(|e| e.to_string())?;
+    let voices = rows
+        .into_iter()
+        .filter(|row| {
+            let locale = row.locale.to_ascii_lowercase();
+            locale.starts_with("zh") || locale.starts_with("en")
+        })
+        .map(|row| catalog_voice(&row.short_name, &row.locale, &row.gender, &row.friendly_name))
+        .collect::<Vec<_>>();
+    if voices.is_empty() {
+        Err("语音目录为空。".into())
+    } else {
+        Ok(voices)
+    }
+}
+
+pub fn fallback_catalog() -> Vec<CatalogVoice> {
+    FALLBACK_VOICES
+        .iter()
+        .map(|(short, lang, gender, _)| catalog_voice(short, lang, gender, short))
+        .collect()
+}
+
+fn catalog_voice(short_name: &str, locale: &str, gender: &str, friendly: &str) -> CatalogVoice {
+    CatalogVoice {
+        short_name: short_name.to_string(),
+        name: display_name(short_name, locale, gender, friendly),
+        lang: locale.to_string(),
+        gender: gender.to_string(),
+        styles: styles_for(short_name),
+    }
+}
+
+fn display_name(short_name: &str, locale: &str, gender: &str, friendly: &str) -> String {
+    let person = short_name
+        .rsplit('-')
+        .next()
+        .unwrap_or(short_name)
+        .trim_end_matches("Neural")
+        .trim_end_matches("Multilingual");
+    let zh = match person {
+        "Xiaoxiao" => "晓晓",
+        "Xiaoyi" => "晓伊",
+        "Yunjian" => "云健",
+        "Yunxi" => "云希",
+        "Yunxia" => "云夏",
+        "Yunyang" => "云扬",
+        "Xiaobei" => "晓北",
+        "Xiaoni" => "晓妮",
+        "HsiaoChen" => "曉臻",
+        "YunJhe" => "雲哲",
+        "HsiaoYu" => "曉雨",
+        "HiuGaai" => "曉佳",
+        "HiuMaan" => "曉曼",
+        "WanLung" => "雲龍",
+        _ => "",
+    };
+    let region = match locale {
+        "zh-CN" => "普通话",
+        "zh-CN-liaoning" => "东北话",
+        "zh-CN-shaanxi" => "陕西话",
+        "zh-TW" => "台湾国语",
+        "zh-HK" => "粤语",
+        "en-US" => "美式英语",
+        "en-GB" => "英式英语",
+        "en-AU" => "澳式英语",
+        "en-CA" => "加拿大英语",
+        "en-IN" => "印度英语",
+        "en-HK" => "香港英语",
+        "en-IE" => "爱尔兰英语",
+        "en-NZ" => "新西兰英语",
+        "en-SG" => "新加坡英语",
+        "en-ZA" => "南非英语",
+        "en-PH" => "菲律宾英语",
+        "en-KE" => "肯尼亚英语",
+        "en-NG" => "尼日利亚英语",
+        "en-TZ" => "坦桑尼亚英语",
+        other => other,
+    };
+    let sex = if gender.eq_ignore_ascii_case("Female") {
+        "女"
+    } else if gender.eq_ignore_ascii_case("Male") {
+        "男"
+    } else {
+        ""
+    };
+    if !zh.is_empty() {
+        format!("{zh} · {region} · {sex}")
+    } else if locale.starts_with("en") {
+        format!("{person} · {region} · {sex}")
+    } else {
+        friendly.to_string()
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct EdgeVoice {
+    #[serde(rename = "ShortName")]
+    short_name: String,
+    #[serde(rename = "Gender")]
+    gender: String,
+    #[serde(rename = "Locale")]
+    locale: String,
+    #[serde(rename = "FriendlyName")]
+    friendly_name: String,
+}
+
+const FALLBACK_VOICES: &[(&str, &str, &str, &str)] = &[
+    ("zh-CN-XiaoxiaoNeural", "zh-CN", "Female", "晓晓"),
+    ("zh-CN-XiaoyiNeural", "zh-CN", "Female", "晓伊"),
+    ("zh-CN-YunjianNeural", "zh-CN", "Male", "云健"),
+    ("zh-CN-YunxiNeural", "zh-CN", "Male", "云希"),
+    ("zh-CN-YunxiaNeural", "zh-CN", "Male", "云夏"),
+    ("zh-CN-YunyangNeural", "zh-CN", "Male", "云扬"),
+    ("zh-CN-liaoning-XiaobeiNeural", "zh-CN-liaoning", "Female", "晓北"),
+    ("zh-CN-shaanxi-XiaoniNeural", "zh-CN-shaanxi", "Female", "晓妮"),
+    ("zh-TW-HsiaoChenNeural", "zh-TW", "Female", "曉臻"),
+    ("zh-TW-YunJheNeural", "zh-TW", "Male", "雲哲"),
+    ("zh-TW-HsiaoYuNeural", "zh-TW", "Female", "曉雨"),
+    ("zh-HK-HiuGaaiNeural", "zh-HK", "Female", "曉佳"),
+    ("zh-HK-HiuMaanNeural", "zh-HK", "Female", "曉曼"),
+    ("zh-HK-WanLungNeural", "zh-HK", "Male", "雲龍"),
+    ("en-US-JennyNeural", "en-US", "Female", "Jenny"),
+    ("en-US-AriaNeural", "en-US", "Female", "Aria"),
+    ("en-US-GuyNeural", "en-US", "Male", "Guy"),
+    ("en-US-AnaNeural", "en-US", "Female", "Ana"),
+    ("en-US-AndrewNeural", "en-US", "Male", "Andrew"),
+    ("en-US-AvaNeural", "en-US", "Female", "Ava"),
+    ("en-US-BrianNeural", "en-US", "Male", "Brian"),
+    ("en-US-ChristopherNeural", "en-US", "Male", "Christopher"),
+    ("en-US-EmmaNeural", "en-US", "Female", "Emma"),
+    ("en-US-EricNeural", "en-US", "Male", "Eric"),
+    ("en-US-MichelleNeural", "en-US", "Female", "Michelle"),
+    ("en-US-RogerNeural", "en-US", "Male", "Roger"),
+    ("en-US-SteffanNeural", "en-US", "Male", "Steffan"),
+    ("en-US-AndrewMultilingualNeural", "en-US", "Male", "Andrew Multilingual"),
+    ("en-US-AvaMultilingualNeural", "en-US", "Female", "Ava Multilingual"),
+    ("en-US-BrianMultilingualNeural", "en-US", "Male", "Brian Multilingual"),
+    ("en-US-EmmaMultilingualNeural", "en-US", "Female", "Emma Multilingual"),
+    ("en-GB-HollieNeural", "en-GB", "Female", "Hollie"),
+    ("en-GB-OliverNeural", "en-GB", "Male", "Oliver"),
+    ("en-AU-NatashaNeural", "en-AU", "Female", "Natasha"),
+    ("en-AU-WilliamMultilingualNeural", "en-AU", "Male", "William"),
+    ("en-CA-ClaraNeural", "en-CA", "Female", "Clara"),
+    ("en-CA-LiamNeural", "en-CA", "Male", "Liam"),
+    ("en-HK-YanNeural", "en-HK", "Female", "Yan"),
+    ("en-HK-SamNeural", "en-HK", "Male", "Sam"),
+    ("en-IN-NeerjaNeural", "en-IN", "Female", "Neerja"),
+    ("en-IN-NeerjaExpressiveNeural", "en-IN", "Female", "Neerja Expressive"),
+    ("en-IN-PrabhatNeural", "en-IN", "Male", "Prabhat"),
+    ("en-IE-EmilyNeural", "en-IE", "Female", "Emily"),
+    ("en-IE-ConnorNeural", "en-IE", "Male", "Connor"),
+    ("en-NZ-MollyNeural", "en-NZ", "Female", "Molly"),
+    ("en-NZ-MitchellNeural", "en-NZ", "Male", "Mitchell"),
+    ("en-SG-LunaNeural", "en-SG", "Female", "Luna"),
+    ("en-SG-WayneNeural", "en-SG", "Male", "Wayne"),
+    ("en-ZA-LeahNeural", "en-ZA", "Female", "Leah"),
+    ("en-ZA-LukeNeural", "en-ZA", "Male", "Luke"),
+    ("en-PH-RosaNeural", "en-PH", "Female", "Rosa"),
+    ("en-PH-JamesNeural", "en-PH", "Male", "James"),
+    ("en-KE-AsiliaNeural", "en-KE", "Female", "Asilia"),
+    ("en-KE-ChilembaNeural", "en-KE", "Male", "Chilemba"),
+    ("en-NG-EzinneNeural", "en-NG", "Female", "Ezinne"),
+    ("en-NG-AbeoNeural", "en-NG", "Male", "Abeo"),
+    ("en-TZ-ImaniNeural", "en-TZ", "Female", "Imani"),
+    ("en-TZ-ElimuNeural", "en-TZ", "Male", "Elimu"),
+];
+
 #[cfg(test)]
 mod tests {
     use super::generate_sec_ms_gec_v2;
@@ -461,6 +722,8 @@ mod tests {
             "已抵达奥丽莎港。",
             "neural:zh-CN-XiaoxiaoNeural",
             1.0,
+            0.0,
+            "auto",
             crate::voice_fx::SpeakTone::Calm,
         )
         .expect("neural tts");

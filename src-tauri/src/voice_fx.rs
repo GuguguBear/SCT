@@ -6,17 +6,40 @@ pub enum SpeakTone {
     Urgent,
 }
 
-pub fn apply_ai_fx(samples: &mut [f32], sample_rate: u32, amount: f32, tone: SpeakTone) {
-    let amount = amount.clamp(0.0, 1.0);
+#[derive(Clone, Copy, Debug)]
+pub struct FxTune {
+    pub amount: f32,
+    pub chorus: f32,
+    pub metal: f32,
+    pub cabin: f32,
+    pub bright: f32,
+}
+
+impl Default for FxTune {
+    fn default() -> Self {
+        Self {
+            amount: 0.62,
+            chorus: 1.0,
+            metal: 1.0,
+            cabin: 1.0,
+            bright: 0.55,
+        }
+    }
+}
+
+pub fn apply_ai_fx(samples: &mut [f32], sample_rate: u32, tune: FxTune, tone: SpeakTone) {
+    let amount = tune.amount.clamp(0.0, 1.0);
     if amount <= 0.01 || samples.is_empty() {
         return;
     }
     let sr = sample_rate.max(8000) as f32;
-    highpass(samples, sr, 140.0);
-    lowpass(samples, sr, if matches!(tone, SpeakTone::Urgent) { 6200.0 } else { 6800.0 });
-    chorus(samples, sr, 0.010 + 0.008 * amount);
-    metallic(samples, sr, 0.045 * amount);
-    cabin_delay(samples, sr, 0.10 * amount);
+    let bright = tune.bright.clamp(0.0, 1.0);
+    let base_cut = if matches!(tone, SpeakTone::Urgent) { 5600.0 } else { 6000.0 };
+    highpass(samples, sr, 120.0 + 40.0 * (1.0 - bright));
+    lowpass(samples, sr, base_cut + bright * 2200.0);
+    chorus(samples, sr, (0.010 + 0.008 * amount) * tune.chorus.clamp(0.0, 2.0));
+    metallic(samples, sr, 0.045 * amount * tune.metal.clamp(0.0, 2.0));
+    cabin_delay(samples, sr, 0.10 * amount * tune.cabin.clamp(0.0, 2.0));
     saturate(samples, 1.0 + 0.35 * amount);
     let peak = samples.iter().fold(0.0f32, |acc, v| acc.max(v.abs())).max(0.001);
     let gain = (0.92 / peak).min(1.35);
