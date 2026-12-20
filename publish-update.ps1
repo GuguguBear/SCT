@@ -37,7 +37,24 @@ try {
     $exists = $false
 }
 if (-not $exists) {
-    gh repo create $repo --public --description "SCT signed update packages" --confirm
+    gh repo create $repo --public --description "SCT signed update packages"
+}
+$branch = gh api "repos/$repo" --jq ".default_branch"
+if (-not $branch) {
+    $tmp = Join-Path $env:TEMP "sct-releases-init"
+    if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
+    New-Item -ItemType Directory -Path $tmp | Out-Null
+    Push-Location $tmp
+    try {
+        git init -b main | Out-Null
+        "# SCT Releases`n`nThis public repository only hosts signed SCT update packages.`n" | Set-Content -Path README.md -Encoding utf8
+        git add README.md
+        git -c user.name="GuguguBear" -c user.email="8349826+GuguguBear@users.noreply.github.com" commit -m "Initialize public SCT update channel." | Out-Null
+        git remote add origin "https://github.com/$repo.git"
+        git push -u origin main
+    } finally {
+        Pop-Location
+    }
 }
 
 Write-Step "编译并签名 $version"
@@ -70,15 +87,20 @@ $latest = [ordered]@{
     }
 }
 $latestPath = Join-Path $Root "src-tauri\target\release\bundle\latest.json"
-$latest | ConvertTo-Json -Depth 6 | Set-Content -Path $latestPath -Encoding utf8
+$latestJson = $latest | ConvertTo-Json -Depth 6
+[System.IO.File]::WriteAllText($latestPath, $latestJson, [System.Text.UTF8Encoding]::new($false))
 
 Write-Step "上传 $tag"
 $msi = Get-ChildItem (Join-Path $Root "src-tauri\target\release\bundle\msi") -Filter "*.msi" -ErrorAction SilentlyContinue | Select-Object -First 1
 $assets = @($nsis.FullName, $sigPath, $latestPath)
 if ($msi) { $assets += $msi.FullName }
 
-gh release view $tag --repo $repo 2>$null | Out-Null
-if ($LASTEXITCODE -eq 0) {
+$previous = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+gh release view $tag --repo $repo 1>$null 2>$null
+$releaseExists = $LASTEXITCODE -eq 0
+$ErrorActionPreference = $previous
+if ($releaseExists) {
     gh release upload $tag @assets --repo $repo --clobber
 } else {
     gh release create $tag @assets --repo $repo --title "SCT $version" --notes $Notes
