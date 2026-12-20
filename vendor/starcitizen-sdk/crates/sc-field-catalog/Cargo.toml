@@ -1,0 +1,15 @@
+[package]
+name = "sc-field-catalog"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.88"
+publish = false
+license-file = "../../LICENSE"
+description = "Display definitions for Star Citizen telemetry fields."
+
+[dependencies]
+sc-telemetry-proto = { path = "../sc-telemetry-proto" }
+
+[build-dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"

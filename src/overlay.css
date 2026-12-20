@@ -1,0 +1,35 @@
+:root {
+  --min-font: 12px;
+  font-family: "Bahnschrift", "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-size: 12px;
+}
+html, body, #overlay { margin: 0; background: transparent !important; color: #d7eef6; }
+#overlay { padding: 8px; }
+.hud {
+  background: rgba(4, 8, 12, 0.86);
+  border: 1px solid rgba(63, 212, 239, 0.5);
+  padding: 8px;
+  position: relative;
+}
+.hud.editing {
+  border-color: #f0b430;
+  cursor: move;
+}
+.hud.locked { cursor: default; }
+.hud::before,
+.hud::after {
+  content: "";
+  position: absolute;
+  width: 10px;
+  height: 10px;
+}
+.hud::before { top: -1px; left: -1px; border-top: 1px solid #3fd4ef; border-left: 1px solid #3fd4ef; }
+.hud::after { right: -1px; bottom: -1px; border-right: 1px solid #3fd4ef; border-bottom: 1px solid #3fd4ef; }
+.top { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; letter-spacing: 0.12em; }
+.title { font-size: 12px; color: #3fd4ef; }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.cell { background: rgba(8, 16, 22, 0.94); border: 1px solid #1b3644; padding: 5px 6px; }
+.cell .k { color: #7d97a4; font-size: 12px; letter-spacing: 0.08em; }
+.cell .v { font-size: 15px; margin-top: 1px; font-variant-numeric: tabular-nums; }
+.dead { color: #ff5a68; }
+.path { margin-top: 6px; color: #7d97a4; font-size: 12px; }

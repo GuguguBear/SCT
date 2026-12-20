@@ -1,0 +1,43 @@
+[package]
+name = "sct"
+version = "0.1.0"
+description = "SCT (StarCitizenTools) — unofficial Star Citizen companion"
+authors = ["SCT"]
+edition = "2021"
+rust-version = "1.94"
+
+[lib]
+name = "sct_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["macos-private-api"] }
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+dirs = "6"
+thiserror = "2"
+parking_lot = "0.12"
+rodio = { version = "0.20", default-features = false, features = ["wav", "mp3"] }
+tungstenite = { version = "0.26", features = ["native-tls"] }
+uuid = { version = "1", features = ["v4"] }
+sc-telemetry-client = { path = "../vendor/starcitizen-sdk/crates/sc-telemetry-client" }
+sc-telemetry-proto = { path = "../vendor/starcitizen-sdk/crates/sc-telemetry-proto" }
+sc-field-catalog = { path = "../vendor/starcitizen-sdk/crates/sc-field-catalog" }
+sc-telemetry-mock = { path = "../vendor/starcitizen-sdk/crates/sc-telemetry-mock" }
+tauri-plugin-process = "2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
+
+[target."cfg(any(target_os = \"macos\", windows, target_os = \"linux\"))".dependencies]
+tauri-plugin-updater = "2"

@@ -1,0 +1,163 @@
+export type FieldReading = {
+  id: string;
+  label: string;
+  long_label: string;
+  text: string;
+  number: number | null;
+  max: number | null;
+  group: string;
+};
+
+export type ActionInfo = {
+  action_name: string;
+  category: string;
+  holdable: boolean;
+};
+
+export type ContractInfo = {
+  title: string;
+  giver_name: string;
+  objective: string;
+  completed: number;
+  total: number;
+};
+
+export type LocationHop = {
+  id: string;
+  name: string;
+};
+
+export type Snapshot = {
+  status: string;
+  last_error: string | null;
+  demo: boolean;
+  sequence: number | null;
+  game_state: string;
+  menu_open: boolean;
+  locomotion: string;
+  crew_role: string;
+  operator_mode: string;
+  player_name: string;
+  location: string;
+  location_id: string;
+  location_path: string;
+  location_hops: LocationHop[];
+  armistice: boolean;
+  vehicle_name: string;
+  dead: boolean;
+  contract: ContractInfo | null;
+  fields: FieldReading[];
+  by_id: Record<string, FieldReading>;
+  actions: ActionInfo[];
+};
+
+export type SettingsView = {
+  endpoint: string;
+  passphrase_set: boolean;
+  ai_mode: "local" | "cloud";
+  local_base_url: string;
+  local_model: string;
+  cloud_provider: string;
+  cloud_base_url: string;
+  cloud_api_key_set: boolean;
+  cloud_model: string;
+  share_telemetry_with_cloud: boolean;
+  voice_enabled: boolean;
+  speak_replies: boolean;
+  overlay_enabled: boolean;
+  overlay_click_through: boolean;
+  overlay_locked: boolean;
+  overlay_x: number;
+  overlay_y: number;
+  overlay_width: number;
+  overlay_height: number;
+  arrival_alert_enabled: boolean;
+  arrival_voice_enabled: boolean;
+  arrival_voice_mode: "both" | "zh" | "en";
+  arrival_voice_zh: string;
+  arrival_voice_en: string;
+  arrival_voice_rate: number;
+  arrival_voice_volume: number;
+  voice_profile: "ai" | "raw";
+  voice_fx: number;
+  arrival_panel_width: number;
+  arrival_panel_height: number;
+  threat_alert_enabled: boolean;
+  threat_voice_enabled: boolean;
+  state_voice_enabled: boolean;
+  auto_update_enabled: boolean;
+};
+
+export type AiProvider = {
+  id: string;
+  name: string;
+  base_url: string;
+  needs_key: boolean;
+  local: boolean;
+};
+
+export type AiModelList = {
+  provider: string;
+  base_url: string;
+  models: string[];
+  source: string;
+  message: string;
+};
+
+export type VoiceInfo = {
+  id: string;
+  name: string;
+  lang: string;
+  gender: string;
+  engine: string;
+};
+
+export type PendingAction = {
+  action_name: string;
+  hold_ms: number | null;
+  reason: string;
+};
+
+export type ChatResult = {
+  reply: string;
+  pending_action: PendingAction | null;
+};
+
+export type ThreatAlert = {
+  id: string;
+  level: string;
+  title_zh: string;
+  title_en: string;
+  detail: string;
+  voice_zh: string;
+  voice_en: string;
+};
+
+export type ArrivalAlert = {
+  kind: string;
+  kind_zh: string;
+  kind_en: string;
+  name_zh: string;
+  name_en: string;
+  location_id: string;
+  path: string;
+  voice: string;
+  voice_zh: string;
+  voice_en: string;
+};
+
+export function fieldText(snapshot: Snapshot | null, id: string): string {
+  return snapshot?.by_id?.[id]?.text ?? "—";
+}
+
+export function fieldNumber(snapshot: Snapshot | null, id: string): number | null {
+  return snapshot?.by_id?.[id]?.number ?? null;
+}
+
+export function fieldRatio(snapshot: Snapshot | null, id: string): number | null {
+  const item = snapshot?.by_id?.[id];
+  if (!item || item.number == null) return null;
+  if (item.max && item.max > 0) return Math.max(0, Math.min(1, item.number / item.max));
+  if (item.number >= 0 && item.number <= 1.5) return Math.max(0, Math.min(1, item.number > 1 ? item.number / 100 : item.number));
+  return null;
+}

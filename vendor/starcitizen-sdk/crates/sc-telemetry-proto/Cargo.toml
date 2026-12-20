@@ -1,0 +1,19 @@
+[package]
+name = "sc-telemetry-proto"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.88"
+publish = false
+license-file = "../../LICENSE"
+description = "Generated Rust types and gRPC client for the Star Citizen game telemetry service (sc.game.telemetry.v1)."
+
+[features]
+server = ["tonic/server", "tonic/router", "tonic/transport"]
+
+[dependencies]
+prost = "0.14"
+tonic = { version = "0.14", features = ["codegen", "channel"] }
+tonic-prost = "0.14"
+
+[build-dependencies]
+tonic-prost-build = "0.14"
