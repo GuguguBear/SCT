@@ -1,5 +1,6 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, onOverlayConfig, onTelemetry } from "./api";
+import { normalizeLang, setLang, t } from "./i18n";
 import { fieldText, type Snapshot } from "./types";
 
 const root = document.querySelector("#overlay")!;
@@ -13,7 +14,7 @@ function render() {
     <div class="hud ${locked ? "locked" : "editing"}" ${drag}>
       <div class="top" ${drag}>
         <div class="title">SCT HUD</div>
-        <div class="${dead}">${locked ? "LOCKED" : "DRAG TO MOVE"} · ${snapshot?.status ?? "disconnected"}</div>
+        <div class="${dead}">${locked ? t("overlay.locked") : t("overlay.drag")} · ${snapshot?.status ?? "disconnected"}</div>
       </div>
       <div class="grid">
         ${cell("SPD", fieldText(snapshot, "speed"))}
@@ -38,6 +39,7 @@ function cell(label: string, value: string) {
 async function syncLock() {
   const settings = await api.getSettings().catch(() => null);
   locked = settings?.overlay_locked ?? true;
+  setLang(normalizeLang(settings?.ui_language));
   render();
 }
 
@@ -62,3 +64,6 @@ onOverlayConfig((config) => {
   render();
 }).catch(() => undefined);
 getCurrentWindow().setAlwaysOnTop(true).catch(() => undefined);
+window.setInterval(() => {
+  syncLock().catch(() => undefined);
+}, 1500);

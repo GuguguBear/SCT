@@ -3,7 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { api, onPending, onTelemetry } from "./api";
-import { ACTION_ZH, CATEGORY_ZH, FIELD_ZH } from "./labels";
+import { actionLabel, categoryLabel, fieldLabel, getLang, LANGS, normalizeLang, setLang, speechLang, t } from "./i18n";
 import {
   fieldRatio,
   fieldText,
@@ -41,21 +41,10 @@ let updateStatus = "";
 let updateBusy = false;
 let modelRefreshTimer = 0;
 let settingsSaveTimer = 0;
-let settingsSaveStatus = "更改后会自动保存";
+let settingsSaveStatus = "";
 let maximized = false;
 
-const ANN: { id: string; name: string }[] = [
-  { id: "ann_pwr", name: "电力" },
-  { id: "ann_wpn", name: "武器" },
-  { id: "ann_thr", name: "推进" },
-  { id: "ann_shld", name: "护盾" },
-  { id: "ann_cool", name: "冷却" },
-  { id: "ann_qdrv", name: "量子" },
-  { id: "ann_radr", name: "雷达" },
-  { id: "ann_prox", name: "接近" },
-  { id: "ann_hit", name: "中弹" },
-  { id: "ann_misl", name: "导弹" },
-];
+const ANN = ["ann_pwr", "ann_wpn", "ann_thr", "ann_shld", "ann_cool", "ann_qdrv", "ann_radr", "ann_prox", "ann_hit", "ann_misl"];
 
 function statusClass(status?: string) {
   if (status === "connected") return "ok";
@@ -64,7 +53,7 @@ function statusClass(status?: string) {
 }
 
 function zh(id: string) {
-  return FIELD_ZH[id] ?? snapshot?.by_id?.[id]?.long_label ?? id;
+  return fieldLabel(id, snapshot?.by_id?.[id]?.long_label ?? id);
 }
 
 function gauge(id: string) {
@@ -82,10 +71,10 @@ function kv(id: string) {
   return `<div class="kv"><span class="k">${zh(id)}</span><span class="v">${fieldText(snapshot, id)}</span></div>`;
 }
 
-function lamp(item: { id: string; name: string }) {
-  const text = fieldText(snapshot, item.id);
+function lamp(id: string) {
+  const text = fieldText(snapshot, id);
   const cls = /MAJOR|HIT|MISL|CRIT/i.test(text) ? "bad" : /MINOR|FLASH/i.test(text) ? "warn" : /NOMINAL|ON|READY/i.test(text) ? "on" : "";
-  return `<div class="lamp ${cls}"><div class="n">${item.name}</div><div class="s">${text}</div></div>`;
+  return `<div class="lamp ${cls}"><div class="n">${t(`ann.${id}`)}</div><div class="s">${text}</div></div>`;
 }
 
 function panel(title: string, body: string, extra = "") {
@@ -109,16 +98,16 @@ function render() {
           <div class="status-pill ${statusClass(snapshot?.status)}">${snapshot?.demo ? "DEMO · " : ""}${snapshot?.status ?? "offline"}</div>
         </div>
         <div class="win-controls">
-          <button id="win-min" title="最小化">─</button>
-          <button id="win-max" class="${maximized ? "restore" : ""}" title="最大化">${maximized ? "❐" : "□"}</button>
-          <button id="win-close" class="close" title="关闭">×</button>
+          <button id="win-min" title="${t("win.min")}">─</button>
+          <button id="win-max" class="${maximized ? "restore" : ""}" title="${t("win.max")}">${maximized ? "❐" : "□"}</button>
+          <button id="win-close" class="close" title="${t("win.close")}">×</button>
         </div>
       </header>
       <nav class="rail">
-        <button data-page="dash" class="${page === "dash" ? "active" : ""}"><span class="idx">01</span>仪表</button>
-        <button data-page="actions" class="${page === "actions" ? "active" : ""}"><span class="idx">02</span>舰船动作</button>
-        <button data-page="ai" class="${page === "ai" ? "active" : ""}"><span class="idx">03</span>通讯助手</button>
-        <button data-page="settings" class="${page === "settings" ? "active" : ""}"><span class="idx">04</span>系统设置</button>
+        <button data-page="dash" class="${page === "dash" ? "active" : ""}"><span class="idx">01</span>${t("nav.dash")}</button>
+        <button data-page="actions" class="${page === "actions" ? "active" : ""}"><span class="idx">02</span>${t("nav.actions")}</button>
+        <button data-page="ai" class="${page === "ai" ? "active" : ""}"><span class="idx">03</span>${t("nav.ai")}</button>
+        <button data-page="settings" class="${page === "settings" ? "active" : ""}"><span class="idx">04</span>${t("nav.settings")}</button>
         <div class="grow"></div>
         <div class="rail-meta" data-tauri-drag-region>${snapshot?.game_state ?? "—"} · ${snapshot?.armistice ? "ARMISTICE" : "OPEN SPACE"} · ${snapshot?.locomotion ?? "—"}</div>
       </nav>
@@ -145,12 +134,12 @@ function dashPage() {
     ${notice || snapshot?.last_error ? `<div>${notice ? `<div class="banner">${notice}</div>` : ""}${snapshot?.last_error ? `<div class="banner">${snapshot.last_error}</div>` : ""}</div>` : `<div></div>`}
     <div>
     <div class="cmd">
-      <button class="btn primary" id="connect">连接游戏</button>
-      <button class="btn" id="demo">演示航线</button>
-      <button class="btn" id="disconnect">断开</button>
-      <button class="btn" id="overlay">${settings?.overlay_enabled ? "关闭 HUD" : "打开 HUD"}</button>
-      ${pendingUpdate ? `<button class="btn primary" id="install-update">安装 ${pendingUpdate.version}</button>` : ""}
-      <span class="meta">${snapshot?.vehicle_name ?? "未连接舰船"}</span>
+      <button class="btn primary" id="connect">${t("dash.connect")}</button>
+      <button class="btn" id="demo">${t("dash.demo")}</button>
+      <button class="btn" id="disconnect">${t("dash.disconnect")}</button>
+      <button class="btn" id="overlay">${settings?.overlay_enabled ? t("dash.hudOff") : t("dash.hudOn")}</button>
+      ${pendingUpdate ? `<button class="btn primary" id="install-update">${t("dash.install", { version: pendingUpdate.version })}</button>` : ""}
+      <span class="meta">${snapshot?.vehicle_name ?? t("dash.noShip")}</span>
     </div>
     <div class="grid cols-4">
       ${gauge("speed")}${gauge("alt")}${gauge("heading")}${gauge("h2_fuel")}
@@ -163,12 +152,12 @@ function dashPage() {
       ${panel(
         "PILOT / MSN",
         `${kv("oxygen")}${kv("heart_rate")}${kv("body_temp")}${kv("crime_stat")}${kv("hunger")}${kv("thirst")}
-        <div class="kv"><span class="k">席位</span><span class="v">${snapshot?.crew_role ?? "—"} / ${snapshot?.operator_mode ?? "—"}</span></div>
+        <div class="kv"><span class="k">${t("dash.seat")}</span><span class="v">${snapshot?.crew_role ?? "—"} / ${snapshot?.operator_mode ?? "—"}</span></div>
         ${
           snapshot?.contract
-            ? `<div class="kv"><span class="k">合同</span><span class="v">${snapshot.contract.title}</span></div>
+            ? `<div class="kv"><span class="k">${t("dash.contract")}</span><span class="v">${snapshot.contract.title}</span></div>
                <div class="muted">${snapshot.contract.objective} · ${snapshot.contract.completed}/${snapshot.contract.total}</div>`
-            : `<div class="muted">当前没有追踪合同</div>`
+            : `<div class="muted">${t("dash.noContract")}</div>`
         }`,
       )}
     </div>
@@ -181,7 +170,7 @@ function actionsPage() {
   const actions = (snapshot?.actions ?? []).filter((action) => {
     const q = actionFilter.trim().toLowerCase();
     if (!q) return true;
-    return `${action.action_name} ${ACTION_ZH[action.action_name] ?? ""} ${action.category}`.toLowerCase().includes(q);
+    return `${action.action_name} ${actionLabel(action.action_name)} ${action.category}`.toLowerCase().includes(q);
   });
   const groups = new Map<string, typeof actions>();
   for (const action of actions) {
@@ -190,25 +179,25 @@ function actionsPage() {
   }
   return panel(
     "ACTION BUS",
-    `<p class="muted">每次触发都由你主动点击。SCT 不会根据遥测自动操作游戏。</p>
-     <div class="toolbar" style="margin:8px 0;"><input id="action-filter" placeholder="筛选动作" value="${actionFilter}" /></div>
+    `<p class="muted">${t("actions.note")}</p>
+     <div class="toolbar" style="margin:8px 0;"><input id="action-filter" placeholder="${t("actions.filter")}" value="${actionFilter}" /></div>
      ${
        actions.length
          ? [...groups.entries()]
              .map(
                ([category, list]) => `
-           <div class="group-title">${CATEGORY_ZH[category] ?? category}</div>
+           <div class="group-title">${categoryLabel(category)}</div>
            <div class="actions">
              ${list
                .map(
                  (action) =>
-                   `<button class="btn action-key" data-action="${action.action_name}"><span class="name">${ACTION_ZH[action.action_name] ?? action.action_name}</span><span class="code">${action.action_name}${action.holdable ? " · HOLD" : ""}</span></button>`,
+                   `<button class="btn action-key" data-action="${action.action_name}"><span class="name">${actionLabel(action.action_name)}</span><span class="code">${action.action_name}${action.holdable ? ` · ${t("actions.hold")}` : ""}</span></button>`,
                )
                .join("")}
            </div>`,
              )
              .join("")
-         : `<div class="muted">连接后会列出当前可触发动作。</div>`
+         : `<div class="muted">${t("actions.empty")}</div>`
      }`,
   );
 }
@@ -218,22 +207,22 @@ function aiPage() {
     <div class="chat">
       <div class="toolbar">
         <h2 style="margin:0;color:var(--accent);letter-spacing:.16em;font-size:12px;">COMMS TERMINAL</h2>
-        <button class="btn" id="clear-chat">清空</button>
+        <button class="btn" id="clear-chat">${t("ai.clear")}</button>
       </div>
       <div>
         ${
           pending
-            ? `<div class="panel pending" style="margin-bottom:8px;"><div class="panel-b"><div>待确认动作：<b>${pending.action_name}</b></div><div class="muted">${pending.reason}</div><div class="toolbar" style="margin-top:8px;"><button class="btn primary" id="confirm-action">确认执行</button><button class="btn" id="cancel-action">取消</button></div></div></div>`
+            ? `<div class="panel pending" style="margin-bottom:8px;"><div class="panel-b"><div>${t("ai.pending")}: <b>${pending.action_name}</b></div><div class="muted">${pending.reason}</div><div class="toolbar" style="margin-top:8px;"><button class="btn primary" id="confirm-action">${t("ai.confirm")}</button><button class="btn" id="cancel-action">${t("ai.cancel")}</button></div></div></div>`
             : ""
         }
         <div class="messages" id="messages">
-          ${chatLog.map((m) => `<div class="msg ${m.role}">${escapeHtml(m.content)}</div>`).join("") || `<div class="muted">可以问：现在燃料还剩多少？当前合同做到哪了？帮我收起落架。</div>`}
+          ${chatLog.map((m) => `<div class="msg ${m.role}">${escapeHtml(m.content)}</div>`).join("") || `<div class="muted">${t("ai.hint")}</div>`}
         </div>
       </div>
       <div class="composer">
-        <input id="chat-input" placeholder="输入指令，或按语音发送" />
-        <button class="btn" id="voice">语音</button>
-        <button class="btn primary" id="send">${chatBusy ? "处理中" : "发送"}</button>
+        <input id="chat-input" placeholder="${t("ai.input")}" />
+        <button class="btn" id="voice">${t("ai.voice")}</button>
+        <button class="btn primary" id="send">${chatBusy ? t("ai.busy") : t("ai.send")}</button>
       </div>
     </div>
   `;
@@ -247,56 +236,64 @@ function settingsPage() {
         <div class="grid cols-2">
           <div class="stack">
             ${panel(
+              "LANGUAGE",
+              `<div class="form">
+                <label>${t("settings.language")}
+                  <select id="ui-language">${LANGS.map((item) => `<option value="${item.id}" ${getLang() === item.id ? "selected" : ""}>${item.name}</option>`).join("")}</select>
+                </label>
+              </div>`,
+            )}
+            ${panel(
               "TABLET / LAN",
               `<div class="form">
-                <label class="check"><input id="lan-enabled" type="checkbox" ${s?.lan_enabled !== false ? "checked" : ""} />启用平板局域网控制</label>
-                <label>局域网端口<input id="lan-port" type="number" min="1024" max="65000" value="${s?.lan_port ?? 29420}" /></label>
-                <label>配对码<input id="lan-pin" inputmode="numeric" maxlength="6" value="${s?.lan_pin ?? ""}" /></label>
-                <p class="muted">推荐用平板。手机或平板连同一个 Wi-Fi 后，打开下面地址，输入配对码即可触摸操作当前官方开放的舰船动作。</p>
-                <p class="muted">${(s?.lan_urls ?? []).map((url) => `<a href="${url}" target="_blank" rel="noreferrer">${url}</a>`).join("<br>") || "正在获取局域网地址"}</p>
+                <label class="check"><input id="lan-enabled" type="checkbox" ${s?.lan_enabled !== false ? "checked" : ""} />${t("settings.lanEnable")}</label>
+                <label>${t("settings.lanPort")}<input id="lan-port" type="number" min="1024" max="65000" value="${s?.lan_port ?? 29420}" /></label>
+                <label>${t("settings.lanPin")}<input id="lan-pin" inputmode="numeric" maxlength="6" value="${s?.lan_pin ?? ""}" /></label>
+                <p class="muted">${t("settings.lanHelp")}</p>
+                <p class="muted">${(s?.lan_urls ?? []).map((url) => `<a href="${url}" target="_blank" rel="noreferrer">${url}</a>`).join("<br>") || t("settings.lanWait")}</p>
               </div>`,
             )}
             ${panel(
               "LINK",
               `<div class="form">
-                <p class="muted">本项目是遵循 CIG / RSI 开发者条款制作的免费开源第三方 SDK 伴随程序，非官方，与 RSI / CIG 无关。遥测默认留在本机。动作必须由玩家主动触发。</p>
-                <label>地址<input id="endpoint" value="${s?.endpoint ?? "127.0.0.1:2942"}" /></label>
-                <label>遥测口令<input id="passphrase" type="password" placeholder="${s?.passphrase_set ? "已保存，留空则不改" : "从游戏 Options 复制"}" /></label>
-                <label class="check"><input id="overlay-enabled" type="checkbox" ${s?.overlay_enabled ? "checked" : ""} />启用 HUD 覆盖层</label>
-                <label class="check"><input id="overlay-locked" type="checkbox" ${s?.overlay_locked !== false ? "checked" : ""} />锁定悬浮层（游戏中点击穿透，不可拖动）</label>
-                <label>悬浮层 X<input id="overlay-x" type="number" value="${s?.overlay_x ?? 24}" /></label>
-                <label>悬浮层 Y<input id="overlay-y" type="number" value="${s?.overlay_y ?? 24}" /></label>
-                <label>悬浮层宽度<input id="overlay-width" type="number" min="280" max="900" value="${s?.overlay_width ?? 460}" /></label>
-                <label>悬浮层高度<input id="overlay-height" type="number" min="160" max="640" value="${s?.overlay_height ?? 280}" /></label>
+                <p class="muted">${t("settings.disclaimer")}</p>
+                <label>${t("settings.endpoint")}<input id="endpoint" value="${s?.endpoint ?? "127.0.0.1:2942"}" /></label>
+                <label>${t("settings.passphrase")}<input id="passphrase" type="password" placeholder="${s?.passphrase_set ? t("settings.passSaved") : t("settings.passCopy")}" /></label>
+                <label class="check"><input id="overlay-enabled" type="checkbox" ${s?.overlay_enabled ? "checked" : ""} />${t("settings.overlay")}</label>
+                <label class="check"><input id="overlay-locked" type="checkbox" ${s?.overlay_locked !== false ? "checked" : ""} />${t("settings.overlayLock")}</label>
+                <label>${t("settings.overlayX")}<input id="overlay-x" type="number" value="${s?.overlay_x ?? 24}" /></label>
+                <label>${t("settings.overlayY")}<input id="overlay-y" type="number" value="${s?.overlay_y ?? 24}" /></label>
+                <label>${t("settings.overlayW")}<input id="overlay-width" type="number" min="280" max="900" value="${s?.overlay_width ?? 460}" /></label>
+                <label>${t("settings.overlayH")}<input id="overlay-height" type="number" min="160" max="640" value="${s?.overlay_height ?? 280}" /></label>
                 <div class="toolbar">
-                  <button class="btn" id="overlay-unlock">解锁并调整位置</button>
-                  <button class="btn primary" id="overlay-lock">锁定并保存位置</button>
+                  <button class="btn" id="overlay-unlock">${t("settings.unlock")}</button>
+                  <button class="btn primary" id="overlay-lock">${t("settings.lock")}</button>
                 </div>
-                <p class="muted">解锁后拖到目标位置即可，软件会记住这个位置。锁定后鼠标会直接交给游戏，移到悬浮层上也不会拖动。</p>
+                <p class="muted">${t("settings.overlayHelp")}</p>
               </div>`,
             )}
             ${panel(
               "ARRIVAL / THREAT",
               `<div class="form">
-                <label class="check"><input id="arrival-alert" type="checkbox" ${s?.arrival_alert_enabled ? "checked" : ""} />到地中央提醒</label>
-                <label class="check"><input id="arrival-voice" type="checkbox" ${s?.arrival_voice_enabled ? "checked" : ""} />到地语音播报</label>
-                <label>到地提醒宽度 <input id="arrival-width" type="range" min="480" max="1400" step="20" value="${s?.arrival_panel_width ?? 920}" /></label>
-                <label>到地提醒高度 <input id="arrival-height" type="range" min="160" max="480" step="10" value="${s?.arrival_panel_height ?? 280}" /></label>
-                <label class="check"><input id="threat-alert" type="checkbox" ${s?.threat_alert_enabled ? "checked" : ""} />舰体威胁提醒</label>
-                <label class="check"><input id="threat-voice" type="checkbox" ${s?.threat_voice_enabled ? "checked" : ""} />威胁语音播报</label>
-                <label class="check"><input id="state-voice" type="checkbox" ${s?.state_voice_enabled ? "checked" : ""} />舰船操作语音播报</label>
-                <p class="muted">官方遥测不提供附近玩家名单、红名玩家数量或他人锁定信息。威胁提醒使用导弹、中弹、接近、雷达告警、自身犯罪等级、护盾和船体数据。</p>
+                <label class="check"><input id="arrival-alert" type="checkbox" ${s?.arrival_alert_enabled ? "checked" : ""} />${t("settings.arrival")}</label>
+                <label class="check"><input id="arrival-voice" type="checkbox" ${s?.arrival_voice_enabled ? "checked" : ""} />${t("settings.arrivalVoice")}</label>
+                <label>${t("settings.arrivalW")} <input id="arrival-width" type="range" min="480" max="1400" step="20" value="${s?.arrival_panel_width ?? 920}" /></label>
+                <label>${t("settings.arrivalH")} <input id="arrival-height" type="range" min="160" max="480" step="10" value="${s?.arrival_panel_height ?? 280}" /></label>
+                <label class="check"><input id="threat-alert" type="checkbox" ${s?.threat_alert_enabled ? "checked" : ""} />${t("settings.threat")}</label>
+                <label class="check"><input id="threat-voice" type="checkbox" ${s?.threat_voice_enabled ? "checked" : ""} />${t("settings.threatVoice")}</label>
+                <label class="check"><input id="state-voice" type="checkbox" ${s?.state_voice_enabled ? "checked" : ""} />${t("settings.stateVoice")}</label>
+                <p class="muted">${t("settings.threatHelp")}</p>
               </div>`,
             )}
             ${panel(
               "UPDATE",
               `<div class="form">
-                <p class="muted">当前版本 ${appVersion}。启动时会检查公开更新通道中的新版本，确认后下载安装并重启。</p>
-                <label class="check"><input id="auto-update" type="checkbox" ${s?.auto_update_enabled !== false ? "checked" : ""} />启动时自动检查更新</label>
+                <p class="muted">${t("settings.updateNow", { version: appVersion })}</p>
+                <label class="check"><input id="auto-update" type="checkbox" ${s?.auto_update_enabled !== false ? "checked" : ""} />${t("settings.autoUpdate")}</label>
                 <div class="toolbar">
-                  <button class="btn" id="check-update">检查更新</button>
-                  <button class="btn primary" id="install-update" ${pendingUpdate ? "" : "disabled"}>安装新版本</button>
-                  <span class="muted" id="update-status">${updateStatus || (pendingUpdate ? `发现 ${pendingUpdate.version}` : "尚未检查")}</span>
+                  <button class="btn" id="check-update">${t("settings.checkUpdate")}</button>
+                  <button class="btn primary" id="install-update" ${pendingUpdate ? "" : "disabled"}>${t("settings.installUpdate")}</button>
+                  <span class="muted" id="update-status">${updateStatus || (pendingUpdate ? t("update.found", { version: pendingUpdate.version }) : t("settings.notChecked"))}</span>
                 </div>
               </div>`,
             )}
@@ -305,91 +302,91 @@ function settingsPage() {
             ${panel(
               "VOICE",
               `<div class="form">
-                <label>播报语言
+                <label>${t("settings.voiceMode")}
                   <select id="voice-mode">
-                    <option value="both" ${s?.arrival_voice_mode === "both" ? "selected" : ""}>中文 + 英文</option>
-                    <option value="zh" ${s?.arrival_voice_mode === "zh" ? "selected" : ""}>仅中文</option>
-                    <option value="en" ${s?.arrival_voice_mode === "en" ? "selected" : ""}>仅英文</option>
+                    <option value="both" ${s?.arrival_voice_mode === "both" ? "selected" : ""}>${t("settings.voiceBoth")}</option>
+                    <option value="zh" ${s?.arrival_voice_mode === "zh" ? "selected" : ""}>${t("settings.voiceZh")}</option>
+                    <option value="en" ${s?.arrival_voice_mode === "en" ? "selected" : ""}>${t("settings.voiceEn")}</option>
                   </select>
                 </label>
-                <label>搜索中文语音<input id="voice-filter-zh" value="${voiceFilterZh}" placeholder="晓晓 / 粤语 / 台湾" /></label>
-                <label>中文语音<select id="voice-zh">${voiceOptions("zh", s?.arrival_voice_zh, voiceFilterZh)}</select></label>
-                <label>搜索英文语音<input id="voice-filter-en" value="${voiceFilterEn}" placeholder="Jenny / British / Ava" /></label>
-                <label>英文语音<select id="voice-en">${voiceOptions("en", s?.arrival_voice_en, voiceFilterEn)}</select></label>
+                <label>${t("settings.searchZh")}<input id="voice-filter-zh" value="${voiceFilterZh}" /></label>
+                <label>${t("settings.voiceZhLabel")}<select id="voice-zh">${voiceOptions("zh", s?.arrival_voice_zh, voiceFilterZh)}</select></label>
+                <label>${t("settings.searchEn")}<input id="voice-filter-en" value="${voiceFilterEn}" /></label>
+                <label>${t("settings.voiceEnLabel")}<select id="voice-en">${voiceOptions("en", s?.arrival_voice_en, voiceFilterEn)}</select></label>
                 <div class="toolbar">
-                  <button class="btn" id="refresh-voices">刷新语音列表</button>
-                  <span class="muted" id="voice-status">${voiceStatus || `${voices.length} 个可用声音`}</span>
+                  <button class="btn" id="refresh-voices">${t("settings.refreshVoices")}</button>
+                  <span class="muted" id="voice-status">${voiceStatus || t("settings.voiceCount", { count: voices.length })}</span>
                 </div>
-                <label>声线风格
+                <label>${t("settings.voiceProfile")}
                   <select id="voice-profile">
-                    <option value="ai" ${s?.voice_profile !== "raw" ? "selected" : ""}>舰载 AI（机械感 + 情绪）</option>
-                    <option value="raw" ${s?.voice_profile === "raw" ? "selected" : ""}>原始人声</option>
+                    <option value="ai" ${s?.voice_profile !== "raw" ? "selected" : ""}>${t("settings.voiceAi")}</option>
+                    <option value="raw" ${s?.voice_profile === "raw" ? "selected" : ""}>${t("settings.voiceRaw")}</option>
                   </select>
                 </label>
-                <label>情绪风格<select id="voice-style">${styleOptions(s?.arrival_voice_zh, s?.arrival_voice_en, s?.voice_style)}</select></label>
-                <label>音高 <input id="voice-pitch" type="range" min="-20" max="20" step="1" value="${s?.voice_pitch ?? 0}" /></label>
-                <label>中文混合声<select id="voice-blend-zh">${blendOptions("zh", s?.voice_blend_zh)}</select></label>
-                <label>英文混合声<select id="voice-blend-en">${blendOptions("en", s?.voice_blend_en)}</select></label>
-                <label>混合比例 <input id="voice-blend" type="range" min="0" max="0.85" step="0.05" value="${s?.voice_blend ?? 0}" /></label>
-                <label>科技感强度 <input id="voice-fx" type="range" min="0" max="1" step="0.05" value="${s?.voice_fx ?? 0.62}" /></label>
-                <label>合唱厚度 <input id="voice-chorus" type="range" min="0" max="2" step="0.05" value="${s?.voice_chorus ?? 1}" /></label>
-                <label>金属感 <input id="voice-metal" type="range" min="0" max="2" step="0.05" value="${s?.voice_metal ?? 1}" /></label>
-                <label>舱室回声 <input id="voice-cabin" type="range" min="0" max="2" step="0.05" value="${s?.voice_cabin ?? 1}" /></label>
-                <label>明亮度 <input id="voice-bright" type="range" min="0" max="1" step="0.05" value="${s?.voice_bright ?? 0.55}" /></label>
-                <label>语速 <input id="voice-rate" type="range" min="0.6" max="1.6" step="0.1" value="${s?.arrival_voice_rate ?? 1}" /></label>
-                <label>音量 <input id="voice-volume" type="range" min="0.2" max="1" step="0.05" value="${s?.arrival_voice_volume ?? 1}" /></label>
+                <label>${t("settings.emotion")}<select id="voice-style">${styleOptions(s?.arrival_voice_zh, s?.arrival_voice_en, s?.voice_style)}</select></label>
+                <label>${t("settings.pitch")} <input id="voice-pitch" type="range" min="-20" max="20" step="1" value="${s?.voice_pitch ?? 0}" /></label>
+                <label>${t("settings.blendZh")}<select id="voice-blend-zh">${blendOptions("zh", s?.voice_blend_zh)}</select></label>
+                <label>${t("settings.blendEn")}<select id="voice-blend-en">${blendOptions("en", s?.voice_blend_en)}</select></label>
+                <label>${t("settings.blend")} <input id="voice-blend" type="range" min="0" max="0.85" step="0.05" value="${s?.voice_blend ?? 0}" /></label>
+                <label>${t("settings.fx")} <input id="voice-fx" type="range" min="0" max="1" step="0.05" value="${s?.voice_fx ?? 0.62}" /></label>
+                <label>${t("settings.chorus")} <input id="voice-chorus" type="range" min="0" max="2" step="0.05" value="${s?.voice_chorus ?? 1}" /></label>
+                <label>${t("settings.metal")} <input id="voice-metal" type="range" min="0" max="2" step="0.05" value="${s?.voice_metal ?? 1}" /></label>
+                <label>${t("settings.cabin")} <input id="voice-cabin" type="range" min="0" max="2" step="0.05" value="${s?.voice_cabin ?? 1}" /></label>
+                <label>${t("settings.bright")} <input id="voice-bright" type="range" min="0" max="1" step="0.05" value="${s?.voice_bright ?? 0.55}" /></label>
+                <label>${t("settings.rate")} <input id="voice-rate" type="range" min="0.6" max="1.6" step="0.1" value="${s?.arrival_voice_rate ?? 1}" /></label>
+                <label>${t("settings.volume")} <input id="voice-volume" type="range" min="0.2" max="1" step="0.05" value="${s?.arrival_voice_volume ?? 1}" /></label>
                 <div class="toolbar">
-                  <button class="btn" id="preview-zh">试听中文</button>
-                  <button class="btn" id="preview-en">试听英文</button>
+                  <button class="btn" id="preview-zh">${t("settings.previewZh")}</button>
+                  <button class="btn" id="preview-en">${t("settings.previewEn")}</button>
                 </div>
-                <p class="muted">神经语音覆盖普通话、方言、粤语和多地区英语。可再叠加第二声线、音高、情绪和舰载音效，调出自己的声音。断网时回退到系统语音。</p>
+                <p class="muted">${t("settings.voiceHelp")}</p>
               </div>`,
             )}
             ${panel(
               "AI LINK",
               `<div class="form">
-                <label>模式
+                <label>${t("settings.mode")}
                   <select id="ai-mode">
-                    <option value="local" ${s?.ai_mode === "local" ? "selected" : ""}>本地</option>
-                    <option value="cloud" ${s?.ai_mode === "cloud" ? "selected" : ""}>云端</option>
+                    <option value="local" ${s?.ai_mode === "local" ? "selected" : ""}>${t("settings.local")}</option>
+                    <option value="cloud" ${s?.ai_mode === "cloud" ? "selected" : ""}>${t("settings.cloud")}</option>
                   </select>
                 </label>
                 ${s?.ai_mode === "cloud" ? `
-                <label>云端厂家
+                <label>${t("settings.cloudProvider")}
                   <select id="cloud-provider">${providerOptions(false, s?.cloud_provider ?? "openai")}</select>
                 </label>
-                <label>云端地址<input id="cloud-url" value="${s?.cloud_base_url ?? ""}" /></label>
-                <label>云端模型
+                <label>${t("settings.cloudUrl")}<input id="cloud-url" value="${s?.cloud_base_url ?? ""}" /></label>
+                <label>${t("settings.cloudModel")}
                   <select id="cloud-model">${modelOptions(cloudModels, s?.cloud_model)}</select>
                 </label>
                 <div class="toolbar">
-                  <button class="btn" id="refresh-cloud-models">刷新云端模型</button>
+                  <button class="btn" id="refresh-cloud-models">${t("settings.refreshCloud")}</button>
                   <span class="muted" id="cloud-model-status">${cloudModelStatus}</span>
                 </div>
-                <label>云端 API Key<input id="cloud-key" type="password" placeholder="${s?.cloud_api_key_set ? "已保存，留空则不改" : "sk-..."}" /></label>
-                <label class="check"><input id="share-cloud" type="checkbox" ${s?.share_telemetry_with_cloud ? "checked" : ""} />允许向云端 AI 发送遥测摘要</label>
+                <label>${t("settings.apiKey")}<input id="cloud-key" type="password" placeholder="${s?.cloud_api_key_set ? t("settings.keySaved") : "sk-..."}" /></label>
+                <label class="check"><input id="share-cloud" type="checkbox" ${s?.share_telemetry_with_cloud ? "checked" : ""} />${t("settings.share")}</label>
                 ` : `
-                <label>本地厂家
+                <label>${t("settings.localProvider")}
                   <select id="local-provider">${providerOptions(true, detectLocalProvider(s?.local_base_url))}</select>
                 </label>
-                <label>本地地址<input id="local-url" value="${s?.local_base_url ?? ""}" /></label>
-                <label>本地模型
+                <label>${t("settings.localUrl")}<input id="local-url" value="${s?.local_base_url ?? ""}" /></label>
+                <label>${t("settings.localModel")}
                   <select id="local-model">${modelOptions(localModels, s?.local_model)}</select>
                 </label>
                 <div class="toolbar">
-                  <button class="btn" id="refresh-local-models">刷新本地模型</button>
+                  <button class="btn" id="refresh-local-models">${t("settings.refreshLocal")}</button>
                   <span class="muted" id="local-model-status">${localModelStatus}</span>
                 </div>
                 `}
-                <label class="check"><input id="voice-enabled" type="checkbox" ${s?.voice_enabled ? "checked" : ""} />启用语音输入</label>
-                <label class="check"><input id="speak-replies" type="checkbox" ${s?.speak_replies ? "checked" : ""} />朗读 AI 回复</label>
-                <p class="muted">${s?.ai_mode === "cloud" ? "当前只显示云端模型需要填写的内容。打开设置后会自动拉取厂家最新模型。" : "当前只显示本地模型需要填写的内容。打开设置后会自动拉取本机已安装模型。"}</p>
+                <label class="check"><input id="voice-enabled" type="checkbox" ${s?.voice_enabled ? "checked" : ""} />${t("settings.voiceIn")}</label>
+                <label class="check"><input id="speak-replies" type="checkbox" ${s?.speak_replies ? "checked" : ""} />${t("settings.speak")}</label>
+                <p class="muted">${s?.ai_mode === "cloud" ? t("settings.cloudOnly") : t("settings.localOnly")}</p>
               </div>`,
             )}
           </div>
         </div>
       </div>
-      <div class="settings-save"><span class="muted" id="settings-save-status">${settingsSaveStatus}</span></div>
+      <div class="settings-save"><span class="muted" id="settings-save-status">${settingsSaveStatus || t("settings.autosave")}</span></div>
     </div>
   `;
 }
@@ -508,6 +505,12 @@ function bind() {
     scheduleSettingsSave(true);
     refreshLocalModels();
   });
+  app.querySelector("#ui-language")?.addEventListener("change", () => {
+    const lang = normalizeLang(app.querySelector<HTMLSelectElement>("#ui-language")?.value);
+    setLang(lang);
+    scheduleSettingsSave(true);
+    render();
+  });
   if (page === "settings") {
     bindSettingsAutosave();
     refreshAiCatalog().catch(() => undefined);
@@ -518,12 +521,12 @@ function bind() {
   }
   app.querySelector("#overlay-unlock")?.addEventListener("click", async () => {
     settings = await api.unlockOverlay();
-    notice = "悬浮层已解锁，拖到目标位置后会自动记住。调好后请再锁定。";
+    notice = t("notice.unlocked");
     render();
   });
   app.querySelector("#overlay-lock")?.addEventListener("click", async () => {
     settings = await api.lockOverlay();
-    notice = "悬浮层位置已保存并锁定。";
+    notice = t("notice.locked");
     page = "dash";
     render();
   });
@@ -549,13 +552,13 @@ function bind() {
 }
 
 async function refreshVoices() {
-  voiceStatus = "正在拉取最新语音…";
+  voiceStatus = t("voice.refreshing");
   render();
   try {
     voices = await api.listVoices();
-    voiceStatus = `已更新 ${voices.length} 个声音`;
+    voiceStatus = t("voice.updated", { count: voices.length });
   } catch (err) {
-    voiceStatus = `刷新失败：${String(err)}`;
+    voiceStatus = t("voice.refreshFail", { error: String(err) });
   }
   render();
 }
@@ -611,7 +614,7 @@ function fillSelect(id: string, html: string, selected?: string) {
 async function refreshLocalModels() {
   const url = app.querySelector<HTMLInputElement>("#local-url")?.value ?? settings?.local_base_url ?? "";
   const provider = app.querySelector<HTMLSelectElement>("#local-provider")?.value ?? "ollama";
-  localModelStatus = "正在拉取本地模型…";
+  localModelStatus = t("models.local");
   const status = app.querySelector("#local-model-status");
   if (status) status.textContent = localModelStatus;
   try {
@@ -630,7 +633,7 @@ async function refreshCloudModels() {
   const url = app.querySelector<HTMLInputElement>("#cloud-url")?.value ?? settings?.cloud_base_url ?? "";
   const provider = app.querySelector<HTMLSelectElement>("#cloud-provider")?.value ?? settings?.cloud_provider ?? "openai";
   const key = app.querySelector<HTMLInputElement>("#cloud-key")?.value ?? "";
-  cloudModelStatus = "正在拉取厂家最新模型…";
+  cloudModelStatus = t("models.cloud");
   const status = app.querySelector("#cloud-model-status");
   if (status) status.textContent = cloudModelStatus;
   try {
@@ -799,6 +802,7 @@ function settingsPatch() {
     lan_enabled: present("lan-enabled") ? checked("lan-enabled") : settings?.lan_enabled ?? true,
     lan_port: present("lan-port") ? Number(val("lan-port") || settings?.lan_port || 29420) : settings?.lan_port ?? 29420,
     lan_pin: present("lan-pin") ? val("lan-pin") : settings?.lan_pin ?? "",
+    ui_language: present("ui-language") ? val("ui-language") : settings?.ui_language ?? getLang(),
   };
 }
 
@@ -823,11 +827,11 @@ function bindSettingsAutosave() {
 function scheduleSettingsSave(immediate: boolean) {
   if (page !== "settings") return;
   window.clearTimeout(settingsSaveTimer);
-  settingsSaveStatus = "正在保存…";
+  settingsSaveStatus = t("settings.saving");
   updateSettingsSaveStatus();
   settingsSaveTimer = window.setTimeout(() => {
     saveSettingsQuiet().catch((err) => {
-      settingsSaveStatus = `保存失败：${String(err)}`;
+      settingsSaveStatus = t("settings.saveFail", { error: String(err) });
       updateSettingsSaveStatus();
     });
   }, immediate ? 120 : 450);
@@ -841,7 +845,7 @@ function updateSettingsSaveStatus() {
 async function saveSettingsQuiet() {
   if (page !== "settings" || !app.querySelector("#endpoint")) return;
   settings = await api.saveSettings(settingsPatch());
-  settingsSaveStatus = "已自动保存";
+  settingsSaveStatus = t("settings.saved");
   updateSettingsSaveStatus();
 }
 
@@ -866,19 +870,19 @@ async function sendChat() {
 
 function startVoice() {
   if (!settings?.voice_enabled) {
-    notice = "请先在设置中启用语音。";
+    notice = t("ai.needVoice");
     page = "settings";
     render();
     return;
   }
   const Speech = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
   if (!Speech) {
-    chatLog.push({ role: "assistant", content: "当前环境不支持语音识别。" });
+    chatLog.push({ role: "assistant", content: t("ai.noSpeech") });
     render();
     return;
   }
   const rec = new Speech();
-  rec.lang = "zh-CN";
+  rec.lang = speechLang();
   rec.onresult = (event: any) => {
     const text = event.results[0][0].transcript as string;
     const input = app.querySelector<HTMLInputElement>("#chat-input");
@@ -905,21 +909,21 @@ function escapeHtml(text: string) {
 async function checkForUpdate(manual: boolean) {
   if (updateBusy) return;
   updateBusy = true;
-  updateStatus = "正在检查更新…";
+  updateStatus = t("update.checking");
   if (page === "settings" || manual) render();
   try {
     const update = await check();
     pendingUpdate = update;
     if (update) {
-      updateStatus = `发现新版本 ${update.version}`;
-      notice = `发现新版本 ${update.version}，可在系统设置中安装。`;
+      updateStatus = t("update.found", { version: update.version });
+      notice = t("notice.update", { version: update.version });
     } else {
-      updateStatus = "已是最新版本";
-      if (manual) notice = "已是最新版本。";
+      updateStatus = t("update.latest");
+      if (manual) notice = t("notice.latest");
     }
   } catch (err) {
     pendingUpdate = null;
-    updateStatus = `检查失败：${String(err)}`;
+    updateStatus = t("update.fail", { error: String(err) });
     if (manual) notice = updateStatus;
   }
   updateBusy = false;
@@ -929,17 +933,17 @@ async function checkForUpdate(manual: boolean) {
 async function installUpdate() {
   if (!pendingUpdate || updateBusy) return;
   updateBusy = true;
-  updateStatus = "正在下载并安装更新…";
+  updateStatus = t("update.installing");
   notice = updateStatus;
   render();
   try {
     await pendingUpdate.downloadAndInstall();
-    updateStatus = "更新完成，正在重启…";
+    updateStatus = t("update.restart");
     render();
     await relaunch();
   } catch (err) {
     updateBusy = false;
-    updateStatus = `安装失败：${String(err)}`;
+    updateStatus = t("update.installFail", { error: String(err) });
     notice = updateStatus;
     render();
   }
@@ -947,6 +951,7 @@ async function installUpdate() {
 
 async function boot() {
   settings = await api.getSettings();
+  setLang(normalizeLang(settings.ui_language));
   voices = await api.listVoices();
   aiProviders = await api.listAiProviders().catch(() => []);
   snapshot = await api.getSnapshot();

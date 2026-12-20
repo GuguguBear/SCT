@@ -99,6 +99,7 @@ export type SettingsView = {
   lan_port: number;
   lan_pin: string;
   lan_urls: string[];
+  ui_language: "en" | "de" | "ko" | "ja" | "zh-CN" | "zh-TW";
 };
 
 export type AiProvider = {

@@ -63,6 +63,8 @@ pub struct Settings {
     pub lan_port: u16,
     #[serde(default)]
     pub lan_pin: String,
+    #[serde(default = "default_ui_language")]
+    pub ui_language: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -122,6 +124,7 @@ impl Default for Settings {
             lan_enabled: true,
             lan_port: 29420,
             lan_pin: String::new(),
+            ui_language: "zh-CN".into(),
         }
     }
 }
@@ -203,6 +206,7 @@ impl Settings {
             lan_port: self.lan_port,
             lan_pin: self.lan_pin.clone(),
             lan_urls: crate::lan::lan_urls(self.lan_port),
+            ui_language: normalize_language(&self.ui_language),
         }
     }
 }
@@ -256,6 +260,7 @@ pub struct SettingsView {
     pub lan_port: u16,
     pub lan_pin: String,
     pub lan_urls: Vec<String>,
+    pub ui_language: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -306,6 +311,7 @@ pub struct SettingsPatch {
     pub lan_enabled: Option<bool>,
     pub lan_port: Option<u16>,
     pub lan_pin: Option<String>,
+    pub ui_language: Option<String>,
 }
 
 pub fn settings_path() -> PathBuf {
@@ -479,6 +485,9 @@ pub fn apply_patch(settings: &mut Settings, patch: SettingsPatch) {
             settings.lan_pin = pin;
         }
     }
+    if let Some(v) = patch.ui_language {
+        settings.ui_language = normalize_language(&v);
+    }
 }
 
 pub fn resolve_voice_defaults(settings: &mut Settings) {
@@ -515,6 +524,7 @@ pub fn resolve_voice_defaults(settings: &mut Settings) {
     if settings.lan_pin.len() != 6 || !settings.lan_pin.chars().all(|ch| ch.is_ascii_digit()) {
         settings.lan_pin = crate::lan::generate_pin();
     }
+    settings.ui_language = normalize_language(&settings.ui_language);
 }
 
 fn is_legacy_default_voice(id: &str) -> bool {
@@ -539,4 +549,15 @@ fn default_style() -> String {
 
 fn default_lan_port() -> u16 {
     29420
+}
+
+fn default_ui_language() -> String {
+    "zh-CN".into()
+}
+
+fn normalize_language(value: &str) -> String {
+    match value {
+        "en" | "de" | "ko" | "ja" | "zh-CN" | "zh-TW" => value.into(),
+        _ => "zh-CN".into(),
+    }
 }

@@ -1,5 +1,5 @@
 ﻿# 发布 SCT 自动更新包到公开更新通道 GuguguBear/SCT-releases
-# 源码仓库保持私人；客户端只从公开 Releases 下载已签名安装包。
+# 客户端只从公开 Releases 下载已签名安装包。不要把本机路径、口令或局域网地址写进仓库。
 # 用法:
 #   .\publish-update.ps1
 #   .\publish-update.ps1 -Notes "修复覆盖层"
@@ -14,7 +14,7 @@ $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $Root
 
 $env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path", "User")
-$env:Path = "$env:USERPROFILE\.cargo\bin;$env:ProgramFiles\nodejs;$env:USERPROFILE\.cargo\bin;$env:Path"
+$env:Path = "$env:USERPROFILE\.cargo\bin;$env:ProgramFiles\nodejs;$env:Path"
 
 function Write-Step([string]$Text) {
     Write-Host ""

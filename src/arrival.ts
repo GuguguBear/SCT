@@ -1,4 +1,5 @@
 import { api, onArrival } from "./api";
+import { normalizeLang, setLang, t } from "./i18n";
 import type { ArrivalAlert } from "./types";
 
 const root = document.querySelector("#arrival")!;
@@ -36,7 +37,7 @@ function drawPanel(alert: ArrivalAlert, width: number, height: number) {
 
   ctx.fillStyle = "#f2fbff";
   ctx.font = `700 ${nameSize}px Bahnschrift, Microsoft YaHei, sans-serif`;
-  ctx.fillText(`已抵达 ${alert.name_zh}`, width / 2, y + panelH * 0.48);
+  ctx.fillText(t("arrival.at", { name: alert.name_zh || alert.name_en }), width / 2, y + panelH * 0.48);
 
   ctx.fillStyle = "#ffb000";
   ctx.font = `600 ${enSize}px Bahnschrift, Segoe UI, sans-serif`;
@@ -108,6 +109,7 @@ async function show(alert: ArrivalAlert) {
   cancelAnimationFrame(raf);
   window.clearTimeout(holdTimer);
   const settings = await api.getSettings().catch(() => null);
+  setLang(normalizeLang(settings?.ui_language));
   const width = Math.max(480, settings?.arrival_panel_width ?? window.innerWidth);
   const height = Math.max(160, settings?.arrival_panel_height ?? window.innerHeight);
   root.innerHTML = `<canvas id="mosaic" width="${width}" height="${height}"></canvas>`;

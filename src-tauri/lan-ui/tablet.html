@@ -71,11 +71,31 @@
           <strong>SCT TABLET</strong>
           <div class="muted" id="link-state">未连接电脑</div>
         </div>
-        <div class="muted" id="ship-state">推荐平板横屏使用</div>
+        <div>
+          <select id="lang" style="min-height:36px;background:#060a0e;color:#d6eef5;border:1px solid #1b3644">
+            <option value="en">English</option>
+            <option value="de">Deutsch</option>
+            <option value="ko">한국어</option>
+            <option value="ja">日本語</option>
+            <option value="zh-CN">简体中文</option>
+            <option value="zh-TW">繁體中文</option>
+          </select>
+          <div class="muted" id="ship-state">推荐平板横屏使用</div>
+        </div>
       </header>
       <main id="app"></main>
     </div>
     <script>
+      const I18N = {
+        en: { offline: "Not connected", hint: "Tablet recommended", help: "Use the same Wi-Fi as the PC. Enable LAN control in SCT, then enter the address and pairing code.", host: "PC address", pin: "Pairing code", pair: "Connect", disconnect: "Disconnect", note: "Only actions currently allowed by the official telemetry interface are shown.", empty: "No ship actions available. Connect the game or start demo mode on the PC.", hold: "hold", speed: "Speed", alt: "Altitude", shields: "Shields", hull: "Hull", gear: "Gear", doors: "Doors", locks: "Door locks", mode: "Master mode" },
+        de: { offline: "Nicht verbunden", hint: "Tablet empfohlen", help: "Im selben WLAN wie der PC. LAN-Steuerung in SCT aktivieren, dann Adresse und Kopplungscode eingeben.", host: "PC-Adresse", pin: "Kopplungscode", pair: "Verbinden", disconnect: "Trennen", note: "Es werden nur Aktionen angezeigt, die die offizielle Telemetrie gerade erlaubt.", empty: "Keine Schiffsaktionen verfügbar.", hold: "halten", speed: "Tempo", alt: "Höhe", shields: "Schilde", hull: "Hülle", gear: "Fahrwerk", doors: "Türen", locks: "Türschlösser", mode: "Modus" },
+        ko: { offline: "연결 안 됨", hint: "태블릿 권장", help: "PC와 같은 Wi-Fi에서 SCT의 LAN 제어를 켠 뒤 주소와 페어링 코드를 입력하세요.", host: "PC 주소", pin: "페어링 코드", pair: "연결", disconnect: "연결 해제", note: "공식 텔레메트리가 현재 허용한 동작만 표시됩니다.", empty: "사용 가능한 함선 동작이 없습니다.", hold: "길게", speed: "속도", alt: "고도", shields: "실드", hull: "선체", gear: "기어", doors: "출입문", locks: "잠금", mode: "모드" },
+        ja: { offline: "未接続", hint: "タブレット推奨", help: "PCと同じWi-Fiで、SCTのLAN操作を有効にし、アドレスとペアリングコードを入力してください。", host: "PCアドレス", pin: "ペアリングコード", pair: "接続", disconnect: "切断", note: "公式テレメトリが現在許可している操作だけを表示します。", empty: "使える艦船操作がありません。", hold: "長押し", speed: "速度", alt: "高度", shields: "シールド", hull: "船体", gear: "ギア", doors: "ドア", locks: "ロック", mode: "モード" },
+        "zh-CN": { offline: "未连接电脑", hint: "推荐平板横屏使用", help: "平板和电脑连同一个局域网。在电脑 SCT 设置里打开局域网控制，填入地址和配对码。", host: "电脑地址", pin: "配对码", pair: "连接舰桥", disconnect: "断开平板", note: "这里只显示游戏当前开放、且官方遥测允许触发的动作。点一下执行，可按住的动作支持长按。", empty: "当前没有可用舰船动作。请先在电脑上连接游戏或打开演示航线。", hold: "长按", speed: "速度", alt: "高度", shields: "护盾", hull: "船体", gear: "起落架", doors: "舱门", locks: "舱门锁", mode: "主模式" },
+        "zh-TW": { offline: "未連接電腦", hint: "建議平板橫向使用", help: "平板和電腦連同一個區域網路。在電腦 SCT 設定裡打開區域網路控制，填入地址和配對碼。", host: "電腦地址", pin: "配對碼", pair: "連接艦橋", disconnect: "斷開平板", note: "這裡只顯示遊戲目前開放、且官方遙測允許觸發的動作。", empty: "目前沒有可用艦船動作。", hold: "長按", speed: "速度", alt: "高度", shields: "護盾", hull: "船體", gear: "起落架", doors: "艙門", locks: "艙門鎖", mode: "主模式" },
+      };
+      let lang = localStorage.getItem("sct-lan-lang") || "zh-CN";
+      const tx = (key) => (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key;
       const ACTION_ZH = {
         v_toggle_landing_system: "起落架",
         v_lights: "灯光",
@@ -113,10 +133,10 @@
       function renderConnect() {
         app.innerHTML = `
           <section class="connect">
-            <p class="muted">平板和电脑连同一个局域网。在电脑 SCT 设置里打开局域网控制，填入地址和配对码。</p>
-            <label>电脑地址<input id="host" value="${base}" placeholder="http://PC-LAN-ADDRESS:29420" /></label>
-            <label>配对码<input id="pin" inputmode="numeric" maxlength="6" placeholder="6 位数字" /></label>
-            <button class="primary" id="pair">连接舰桥</button>
+            <p class="muted">${tx("help")}</p>
+            <label>${tx("host")}<input id="host" value="${base}" placeholder="http://PC-LAN-ADDRESS:29420" /></label>
+            <label>${tx("pin")}<input id="pin" inputmode="numeric" maxlength="6" /></label>
+            <button class="primary" id="pair">${tx("pair")}</button>
             ${notice ? `<div class="banner">${notice}</div>` : ""}
           </section>`;
         app.querySelector("#pair").onclick = pair;
@@ -138,20 +158,20 @@
               <div>
                 <div class="status" id="status"></div>
                 <p class="muted" id="location"></p>
-                <button id="disconnect">断开平板</button>
+                <button id="disconnect">${tx("disconnect")}</button>
                 <div class="banner" id="notice" hidden></div>
               </div>
               <div id="action-panel">
-                <p class="muted">这里只显示游戏当前开放、且官方遥测允许触发的动作。点一下执行，可按住的动作支持长按。</p>
+                <p class="muted">${tx("note")}</p>
                 ${actions.length ? [...groups.entries()].map(([category, list]) => `
                   <div class="group">${CATEGORY_ZH[category] || category}</div>
                   <div class="actions">
                     ${list.map((action) => `
                       <button class="action" data-action="${action.action_name}" data-hold="${action.holdable ? "1" : "0"}">
                         <span class="name">${ACTION_ZH[action.action_name] || action.action_name}</span>
-                        <span class="code">${action.action_name}${action.holdable ? " · 长按" : ""}</span>
+                        <span class="code">${action.action_name}${action.holdable ? " · " + tx("hold") : ""}</span>
                       </button>`).join("")}
-                  </div>`).join("") : `<div class="banner">当前没有可用舰船动作。请先在电脑上连接游戏或打开演示航线。</div>`}
+                  </div>`).join("") : `<div class="banner">${tx("empty")}</div>`}
               </div>
             </section>`;
           app.querySelector("#disconnect").onclick = disconnect;
@@ -160,14 +180,14 @@
         const status = app.querySelector("#status");
         if (status) {
           status.innerHTML = [
-            gauge("速度", field("speed")),
-            gauge("高度", field("alt")),
-            gauge("护盾", field("shields")),
-            gauge("船体", field("hull")),
-            gauge("起落架", field("gear")),
-            gauge("舱门", field("doors_open")),
-            gauge("舱门锁", field("doors_lock")),
-            gauge("主模式", field("master_mode")),
+            gauge(tx("speed"), field("speed")),
+            gauge(tx("alt"), field("alt")),
+            gauge(tx("shields"), field("shields")),
+            gauge(tx("hull"), field("hull")),
+            gauge(tx("gear"), field("gear")),
+            gauge(tx("doors"), field("doors_open")),
+            gauge(tx("locks"), field("doors_lock")),
+            gauge(tx("mode"), field("master_mode")),
           ].join("");
         }
         const location = app.querySelector("#location");
@@ -288,9 +308,26 @@
         snapshot = null;
         deckReady = false;
         actionKey = "";
-        linkState.textContent = "未连接电脑";
+        linkState.textContent = tx("offline");
         renderConnect();
       }
+
+      const langSelect = document.querySelector("#lang");
+      langSelect.value = lang;
+      shipState.textContent = tx("hint");
+      linkState.textContent = tx("offline");
+      langSelect.onchange = () => {
+        lang = langSelect.value;
+        localStorage.setItem("sct-lan-lang", lang);
+        deckReady = false;
+        shipState.textContent = tx("hint");
+        if (!token) {
+          linkState.textContent = tx("offline");
+          renderConnect();
+        } else {
+          renderDeck();
+        }
+      };
 
       if (token) startPolling();
       else renderConnect();
