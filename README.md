@@ -1,91 +1,93 @@
-# SCT（StarCitizenTools）
+# SCT (StarCitizenTools)
 
-SCT 是面向《Star Citizen》的第三方伴随程序，基于 Roberts Space Industries 公布的 Star Citizen SDK / Telemetry API 制作。它提供实时遥测显示、游戏覆盖层、由玩家主动触发的官方允许动作、本地或云端 AI 语音助手，以及局域网平板控制。
+**English** · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [Deutsch](README.de.md) · [한국어](README.ko.md) · [日本語](README.ja.md)
+
+SCT is an unofficial companion for Star Citizen, built on the Star Citizen SDK / Telemetry API published by Roberts Space Industries. It shows live telemetry, provides an in-game overlay, lets the player trigger currently allowed official actions, offers a local or cloud AI voice assistant, and can be controlled from a tablet on the same local network.
 
 This project is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games.
 
-## 项目声明
+## Project statement
 
-本项目是严格依据 Cloud Imperium Games / Roberts Space Industries 现行开发者条款、Star Citizen Developer Terms and Licence，以及 RSI Terms of Service 中与第三方工具相关的要求制作的 SDK 伴随程序。
+This project is an SDK companion made to follow the current Cloud Imperium Games / Roberts Space Industries developer terms, the Star Citizen Developer Terms and Licence, and the third-party tool requirements in the RSI Terms of Service.
 
-- 本项目免费、非商业、开源。欢迎在遵守上述条款的前提下阅读、学习和二次开发。
-- 本项目只使用 RSI 明确提供给第三方的本机 Telemetry 接口，不修改游戏文件，不读取未授权数据，不自动化游玩。
-- 遥测显示可以随游戏状态自动更新。任何舰船动作都必须由玩家主动点击、长按或确认后才会发送。AI 只能提议，不能自行执行。
-- 只触发游戏当前列出、且官方接口允许的动作。接口未提供的功能，本项目不会自行编造或绕过。
-- 工具、文档和全部功能保持免费。不收费，不设广告、赞助墙、付费捆绑或强制购买。
-- 使用自有名称 SCT / StarCitizenTools。不使用 RSI、CIG 或 Star Citizen 的标志、官方美术或官方名称作为本项目品牌。
-- 二次开发或公开分支必须继续标明非官方、独立，并遵守同一套免费与玩家控制要求。分支请使用新的名称，不要使用 Star Citizen SDK 或 Telemetry Viewer 作为分支名。
-- 仓库中随附的 Star Citizen SDK 材料仍受 `vendor/starcitizen-sdk/LICENSE` 约束。SDK 材料的接收者直接从 RSI 获得相应许可。本项目不对这些 RSI 材料另行施加冲突限制。
+- The project is free, non-commercial, and open source. You may read, study, and build on it if you continue to follow those terms.
+- It only uses the local Telemetry interface RSI provides to third parties. It does not modify game files, read unauthorized data, or automate play.
+- Telemetry displays may update automatically with game state. Any ship action is sent only after the player clicks, holds, or confirms it. The AI may propose an action and cannot execute one by itself.
+- Only actions the game currently lists, and that the official interface allows, can be triggered. Features the interface does not provide are not invented or bypassed.
+- The tool, documentation, and all features stay free. There is no charge, advertising, sponsor wall, paid bundle, or required purchase.
+- The project uses its own names, SCT and StarCitizenTools. It does not use RSI, CIG, or Star Citizen logos, official art, or official names as its brand.
+- Forks and public derivatives must keep the unofficial, independent notice and the same free, player-controlled requirements. Use a new name. Do not use Star Citizen SDK or Telemetry Viewer as a fork name.
+- Star Citizen SDK materials included in this repository remain under `vendor/starcitizen-sdk/LICENSE`. Recipients of those SDK materials receive the corresponding licence directly from RSI. This project does not add conflicting restrictions to those RSI materials.
 
-Star Citizen, Squadron 42, Roberts Space Industries, Cloud Imperium Games 及相关名称为其权利人所有。本项目与这些权利人没有隶属、授权或支持关系。
+Star Citizen, Squadron 42, Roberts Space Industries, Cloud Imperium Games, and related names belong to their owners. This project is not affiliated with, authorized by, or supported by those owners.
 
-## 功能与限制
+## Features and limits
 
-- 连接游戏本机遥测服务（默认 `127.0.0.1:2942`）
-- 实时仪表：飞行、舰船、飞行员、合同
-- 游戏覆盖层
-- 仅触发游戏当前开放的官方允许动作
-- AI 助手：本地 OpenAI 兼容接口，或由玩家自行配置的云端接口
-- 语音输入与回复朗读
-- 无游戏时可用演示模式
-- 玩家开启后，同一局域网内的平板或手机可通过配对码查看遥测并触发当前可用动作
+- Connects to the game's local telemetry service (default `127.0.0.1:2942`)
+- Live instruments for flight, ship, pilot, and contract
+- In-game overlay
+- Triggers only official actions the game currently allows
+- AI assistant through a local OpenAI-compatible endpoint, or a cloud endpoint configured by the player
+- Voice input and spoken replies
+- Demo mode when the game is not running
+- After the player enables it, a tablet or phone on the same local network can pair, view telemetry, and trigger currently available actions
 
-本项目不能提供官方接口没有给出的信息，例如附近玩家名单、他人锁定状态或未开放的战斗控制。Telemetry API 可能随游戏版本变化。
+This project cannot provide information the official interface does not give, such as nearby player lists, other players' lock state, or combat controls that are not exposed. The Telemetry API may change with game versions.
 
-## 数据说明
+## Data
 
-- 遥测默认只留在玩家自己的电脑上。
-- 只有玩家打开局域网控制并完成配对后，已配对的本机周边设备才能在该局域网内看到当前遥测，并发送玩家主动触发的动作。
-- 只有玩家打开“允许向云端 AI 发送遥测摘要”后，云端模式才会带上当前状态摘要。
-- 云端 API Key、游戏遥测口令和配对码只保存在玩家本机，不写入本仓库。
-- 本项目不出售、汇总或用于广告分析玩家数据。
+- Telemetry stays on the player's own computer by default.
+- Only after the player turns on LAN control and completes pairing can a paired nearby device on that local network see current telemetry and send actions the player triggers.
+- Cloud mode includes a current status summary only after the player enables sharing a telemetry summary with cloud AI.
+- Cloud API keys, the game telemetry passphrase, and the pairing code stay on the player's computer and are not stored in this repository.
+- This project does not sell, aggregate, or use player data for advertising analysis.
 
-支持与问题反馈：通过本仓库的 GitHub Issues 提出。请勿在公开页面粘贴遥测口令、API Key 或配对码。
+Support and bug reports: open a GitHub Issue in this repository. Do not paste a telemetry passphrase, API key, or pairing code on a public page.
 
-## 使用前
+## Before use
 
-1. 在游戏中打开 **Options > Comms, FOIP, VR & Head Tracking**
-2. 将 **Game Telemetry** 设为 Yes
-3. 如需动作触发，将 **Game Telemetry Actions** 设为 Yes
-4. 复制 **Game Telemetry Passphrase** 到 SCT
+1. In the game, open **Options > Comms, FOIP, VR & Head Tracking**
+2. Set **Game Telemetry** to Yes
+3. To trigger actions, set **Game Telemetry Actions** to Yes
+4. Copy **Game Telemetry Passphrase** into SCT
 
-覆盖层在无边框窗口或窗口化时效果最好。独占全屏可能挡住覆盖层。
+The overlay works best in borderless or windowed mode. Exclusive fullscreen may cover it.
 
-安装或使用前请阅读本节和上面的项目声明，确认本工具做什么、有哪些限制，以及数据如何使用。
+Read this section and the project statement before installing or using the tool, so you know what it does, what it cannot do, and how data is used.
 
-## 自动更新
+## Automatic updates
 
-电脑端程序从公开更新通道检查新版本：
+The desktop app checks for new versions from the public update channel:
 
 `https://github.com/GuguguBear/SCT-releases/releases/latest/download/latest.json`
 
-源码仓库公开后，这个更新通道仍然保持公开，已安装的客户端才能继续下载更新。私人仓库里的安装包无法被未登录的客户端直接下载。
+The update channel stays public so installed clients can keep downloading updates. Packages in a private repository cannot be downloaded by a client that is not signed in.
 
-平板 APK 目前没有单独的自动更新。平板页面由电脑上的 SCT 通过局域网提供，更新电脑端程序后，平板重新打开即可看到新页面。APK 外壳本身需要重新安装新版本。
+The tablet APK does not currently have its own automatic update. The tablet page is served by SCT on the computer over the local network. After the desktop app is updated, reopening the tablet page shows the new page. The APK shell itself needs a new install.
 
-发布新版本时先提高 `package.json`、`src-tauri/tauri.conf.json` 和 `src-tauri/Cargo.toml` 中的版本号，再运行：
+To publish a new version, raise the version in `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml`, then run:
 
 ```powershell
-.\publish-update.ps1 -Notes "更新说明"
+.\publish-update.ps1 -Notes "Update notes"
 ```
 
-签名私钥保存在本机 `%USERPROFILE%\.tauri\sct.key`，不要提交到仓库。丢失后，已安装的客户端将无法验证后续更新。
+The signing private key stays on the local machine and must not be committed. If it is lost, installed clients cannot verify later updates.
 
-## 开发
+## Development
 
 ```bash
 npm install
 npm run tauri dev
 ```
 
-构建电脑端和平板 APK：
+Build the desktop app and tablet APK:
 
 ```powershell
 .\build.ps1
 ```
 
-## 许可
+## Licence
 
-- SCT 自有代码和文档免费提供，仅用于非商业的 Star Citizen 相关用途。
-- 二次开发须保留本声明、非官方说明，以及 SDK 许可与 NOTICE。
-- Star Citizen SDK 材料遵循 Star Citizen Developer Terms and Licence，见 `vendor/starcitizen-sdk/LICENSE`、`NOTICE` 和 `TRADEMARKS.md`。
+- SCT's own code and documentation are provided free of charge, only for non-commercial Star Citizen related use.
+- Derivatives must keep this statement, the unofficial notice, and the SDK licence and NOTICE.
+- Star Citizen SDK materials follow the Star Citizen Developer Terms and Licence. See `vendor/starcitizen-sdk/LICENSE`, `NOTICE`, and `TRADEMARKS.md`.
