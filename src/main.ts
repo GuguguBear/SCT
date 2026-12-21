@@ -14,6 +14,7 @@ import {
   presentShieldFaces,
   shieldLayout,
   shieldsQuiet,
+  shieldsNominal,
   weaponsAllReady,
   type PendingAction,
   type AiProvider,
@@ -252,6 +253,7 @@ function shieldFaceRows() {
 function lampClass(id: string, text: string) {
   if (id === "ann_thr" && /MAJOR/i.test(text) && quantumPrep(snapshot)) return "";
   if (id === "ann_wpn" && /MINOR/i.test(text) && !/MAJOR/i.test(text) && weaponsAllReady(snapshot)) return "";
+  if (id === "ann_shld" && /MINOR/i.test(text) && !/MAJOR/i.test(text) && shieldsNominal(snapshot) && !shieldsQuiet(snapshot)) return "";
   return /MAJOR|HIT|MISL|CRIT/i.test(text) ? "bad" : /MINOR|FLASH/i.test(text) ? "warn" : /NOMINAL|ON|READY/i.test(text) ? "on" : "";
 }
 
@@ -848,6 +850,13 @@ function settingsPane() {
           <label>${t("settings.arrivalW")} <input id="arrival-width" type="range" min="480" max="1400" step="20" value="${s?.arrival_panel_width ?? 920}" /></label>
           <label>${t("settings.arrivalH")} <input id="arrival-height" type="range" min="160" max="480" step="10" value="${s?.arrival_panel_height ?? 280}" /></label>
           <label class="check"><input id="threat-alert" type="checkbox" ${s?.threat_alert_enabled ? "checked" : ""} />${t("settings.threat")}</label>
+          <label>${t("settings.threatStyle")}
+            <select id="threat-style">
+              <option value="panel" ${(s?.threat_alert_style ?? "panel") === "panel" ? "selected" : ""}>${t("settings.threatStyle.panel")}</option>
+              <option value="holo" ${s?.threat_alert_style === "holo" ? "selected" : ""}>${t("settings.threatStyle.holo")}</option>
+            </select>
+          </label>
+          <p class="muted">${t("settings.threatStyleHelp")}</p>
           <label class="check"><input id="board-alert" type="checkbox" ${s?.board_alert_enabled !== false ? "checked" : ""} />${t("settings.board")}</label>
           <label class="check"><input id="door-alert" type="checkbox" ${s?.door_alert_enabled !== false ? "checked" : ""} />${t("settings.doorAlert")}</label>
           <p class="muted">${t("settings.threatHelp")}</p>
@@ -1670,6 +1679,7 @@ function settingsPatch() {
     arrival_panel_width: num("arrival-width", settings?.arrival_panel_width ?? 920),
     arrival_panel_height: num("arrival-height", settings?.arrival_panel_height ?? 280),
     threat_alert_enabled: flag("threat-alert", settings?.threat_alert_enabled ?? false),
+    threat_alert_style: (text("threat-style", settings?.threat_alert_style ?? "panel") || "panel") as SettingsView["threat_alert_style"],
     threat_voice_enabled: settings?.threat_voice_enabled ?? true,
     state_voice_enabled: settings?.state_voice_enabled ?? true,
     state_voice_items: settings?.state_voice_items ?? DEFAULT_STATE_VOICE_ITEMS,

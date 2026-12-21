@@ -282,6 +282,33 @@ fn overall_shields_present(snapshot: &Snapshot) -> bool {
         .is_some()
 }
 
+fn shield_ratio_ok(snapshot: &Snapshot, id: &str) -> Option<bool> {
+    snapshot
+        .by_id
+        .get(id)
+        .and_then(|item| item.number)
+        .map(|value| value > 0.50)
+}
+
+fn shields_nominal(snapshot: &Snapshot) -> bool {
+    let mut seen = false;
+    if let Some(ok) = shield_ratio_ok(snapshot, "shields") {
+        seen = true;
+        if !ok {
+            return false;
+        }
+    }
+    for id in present_shield_faces(snapshot) {
+        if let Some(ok) = shield_ratio_ok(snapshot, id) {
+            seen = true;
+            if !ok {
+                return false;
+            }
+        }
+    }
+    seen
+}
+
 fn power_off(snapshot: &Snapshot, id: &str) -> bool {
     field_text(snapshot, id).eq_ignore_ascii_case("OFF")
 }
@@ -320,7 +347,16 @@ fn suppressed_in_nav(id: &str, snapshot: &Snapshot) -> bool {
         }
         "ann_cool" => power_off(snapshot, "pwr_coolers"),
         "ann_pwr" => power_off(snapshot, "pwr_plants"),
-        "ann_shld" => power_off(snapshot, "pwr_shields"),
+        // Some hulls keep SHLD on MINOR while every reported face is still
+        // charged. Starfarer Gemini carries three generators and only powers
+        // two at a time, so the lamp stays lit even at 100%. That resting
+        // lamp is not a shield fault. MAJOR still alerts, and MINOR still
+        // alerts once any face or the pool drops into the warn band.
+        "ann_shld" => {
+            power_off(snapshot, "pwr_shields")
+                || power_off(snapshot, "pwr_shield_emitters")
+                || (annunciator_level(snapshot, "ann_shld") == "minor" && shields_nominal(snapshot))
+        }
         _ => false,
     }
 }
@@ -941,6 +977,44 @@ mod tests {
         insert_text(&mut snapshot, "pwr_weapons", "ON");
         let alerts = active_threats(&snapshot);
         assert!(alerts.iter().any(|item| item.id == "ann_wpn" && item.level == "major"));
+    }
+
+    fn charged_shields(snapshot: &mut Snapshot) {
+        insert_text(snapshot, "master_mode", "SCM");
+        insert_text(snapshot, "pwr_shields", "ON");
+        insert_text(snapshot, "pwr_shield_emitters", "ON");
+        insert_number(snapshot, "shields", 1.0);
+        insert_number(snapshot, "shield_front", 1.0);
+        insert_number(snapshot, "shield_back", 1.0);
+        insert_number(snapshot, "shield_left", 1.0);
+        insert_number(snapshot, "shield_right", 1.0);
+    }
+
+    #[test]
+    fn spare_generator_shield_minor_is_not_a_fault_popup() {
+        let mut snapshot = with_text("ann_shld", "MINOR ON");
+        charged_shields(&mut snapshot);
+        let alerts = active_threats(&snapshot);
+        assert!(alerts.iter().all(|item| item.id != "ann_shld"));
+    }
+
+    #[test]
+    fn shield_minor_still_alerts_when_a_face_is_low() {
+        let mut snapshot = with_text("ann_shld", "MINOR ON");
+        charged_shields(&mut snapshot);
+        insert_number(&mut snapshot, "shields", 0.42);
+        insert_number(&mut snapshot, "shield_left", 0.42);
+        let alerts = active_threats(&snapshot);
+        assert!(alerts.iter().any(|item| item.id == "ann_shld" && item.level == "minor"));
+        assert!(alerts.iter().any(|item| item.id == "shield_left"));
+    }
+
+    #[test]
+    fn shield_major_still_alerts_when_faces_are_full() {
+        let mut snapshot = with_text("ann_shld", "MAJOR ON");
+        charged_shields(&mut snapshot);
+        let alerts = active_threats(&snapshot);
+        assert!(alerts.iter().any(|item| item.id == "ann_shld" && item.level == "major"));
     }
 
     #[test]

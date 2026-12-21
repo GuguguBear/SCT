@@ -96,6 +96,7 @@ export type SettingsView = {
   arrival_panel_width: number;
   arrival_panel_height: number;
   threat_alert_enabled: boolean;
+  threat_alert_style: "panel" | "holo";
   threat_voice_enabled: boolean;
   state_voice_enabled: boolean;
   state_voice_items: string[];
@@ -289,4 +290,16 @@ export function weaponsAllReady(snapshot: Snapshot | null): boolean {
   const total = fieldNumber(snapshot, "wpn_total_count");
   if (ready == null || total == null || total <= 0) return true;
   return ready + 1e-6 >= total;
+}
+
+export function shieldsNominal(snapshot: Snapshot | null): boolean {
+  const ids = ["shields", ...presentShieldFaces(snapshot)];
+  let seen = false;
+  for (const id of ids) {
+    const ratio = fieldRatio(snapshot, id);
+    if (ratio == null) continue;
+    seen = true;
+    if (ratio <= 0.5) return false;
+  }
+  return seen;
 }

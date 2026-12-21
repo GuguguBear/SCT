@@ -60,6 +60,8 @@ pub struct Settings {
     pub arrival_panel_width: u32,
     pub arrival_panel_height: u32,
     pub threat_alert_enabled: bool,
+    #[serde(default = "default_threat_alert_style")]
+    pub threat_alert_style: String,
     pub threat_voice_enabled: bool,
     pub state_voice_enabled: bool,
     #[serde(default = "default_state_voice_items")]
@@ -184,6 +186,7 @@ impl Default for Settings {
             arrival_panel_width: 920,
             arrival_panel_height: 280,
             threat_alert_enabled: true,
+            threat_alert_style: default_threat_alert_style(),
             threat_voice_enabled: true,
             state_voice_enabled: true,
             state_voice_items: default_state_voice_items(),
@@ -293,6 +296,7 @@ impl Settings {
             arrival_panel_width: self.arrival_panel_width,
             arrival_panel_height: self.arrival_panel_height,
             threat_alert_enabled: self.threat_alert_enabled,
+            threat_alert_style: normalize_threat_alert_style(&self.threat_alert_style),
             threat_voice_enabled: self.threat_voice_enabled,
             state_voice_enabled: self.state_voice_enabled,
             state_voice_items: normalize_state_voice_items(&self.state_voice_items),
@@ -375,6 +379,7 @@ pub struct SettingsView {
     pub arrival_panel_width: u32,
     pub arrival_panel_height: u32,
     pub threat_alert_enabled: bool,
+    pub threat_alert_style: String,
     pub threat_voice_enabled: bool,
     pub state_voice_enabled: bool,
     pub state_voice_items: Vec<String>,
@@ -455,6 +460,7 @@ pub struct SettingsPatch {
     pub arrival_panel_width: Option<u32>,
     pub arrival_panel_height: Option<u32>,
     pub threat_alert_enabled: Option<bool>,
+    pub threat_alert_style: Option<String>,
     pub threat_voice_enabled: Option<bool>,
     pub state_voice_enabled: Option<bool>,
     pub state_voice_items: Option<Vec<String>>,
@@ -649,6 +655,9 @@ pub fn apply_patch(settings: &mut Settings, patch: SettingsPatch) {
     if let Some(v) = patch.threat_alert_enabled {
         settings.threat_alert_enabled = v;
     }
+    if let Some(v) = patch.threat_alert_style {
+        settings.threat_alert_style = normalize_threat_alert_style(&v);
+    }
     if let Some(v) = patch.threat_voice_enabled {
         settings.threat_voice_enabled = v;
     }
@@ -805,6 +814,7 @@ pub fn resolve_voice_defaults(settings: &mut Settings) {
     }
     settings.favorites_hotkey = normalize_favorites_hotkey(&settings.favorites_hotkey);
     settings.favorites_menu_style = normalize_favorites_menu_style(&settings.favorites_menu_style);
+    settings.threat_alert_style = normalize_threat_alert_style(&settings.threat_alert_style);
 }
 
 fn is_legacy_default_voice(id: &str) -> bool {
@@ -1052,6 +1062,17 @@ fn default_favorites_hotkey() -> String {
 
 fn default_favorites_menu_style() -> String {
     "wheel".into()
+}
+
+fn default_threat_alert_style() -> String {
+    "panel".into()
+}
+
+pub fn normalize_threat_alert_style(value: &str) -> String {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "holo" => "holo".into(),
+        _ => "panel".into(),
+    }
 }
 
 pub fn normalize_favorites_hotkey(value: &str) -> String {

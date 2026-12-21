@@ -16,6 +16,9 @@ html, body, #threat {
   pointer-events: none;
   scrollbar-width: none;
 }
+body.preview {
+  background: #071018 !important;
+}
 html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
 .fx-layer {
   position: absolute;
@@ -224,6 +227,89 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
 @keyframes nudge {
   50% { transform: rotate(45deg) translate(3px, -3px); }
 }
+.holo {
+  --tone: var(--warn);
+  position: relative;
+  min-width: 196px;
+  max-width: 280px;
+  margin: 10px;
+  padding: 8px 10px 6px;
+  color: var(--tone);
+  background: transparent;
+}
+.holo.major { --tone: var(--threat); }
+.holo::before,
+.holo::after {
+  content: "";
+  position: absolute;
+  width: 14px;
+  height: 14px;
+}
+.holo::before {
+  top: 0;
+  left: 0;
+  border-top: 1px solid var(--tone);
+  border-left: 1px solid var(--tone);
+}
+.holo::after {
+  right: 0;
+  bottom: 0;
+  border-right: 1px solid color-mix(in srgb, var(--tone) 55%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--tone) 55%, transparent);
+}
+.holo .glyph {
+  display: block;
+  width: 42px;
+  height: 42px;
+  margin: 0 0 8px;
+  border: 0;
+  transform: none;
+  box-shadow: none;
+  color: var(--tone);
+}
+.holo .kicker {
+  color: var(--tone);
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 10px rgba(0, 0, 0, 0.7);
+}
+.holo .title {
+  margin-top: 4px;
+  color: #fff;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.05;
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.95),
+    0 0 12px rgba(0, 0, 0, 0.8),
+    0 0 16px color-mix(in srgb, var(--tone) 55%, transparent);
+}
+.holo .hint {
+  margin-top: 6px;
+  color: #ffe8eb;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  line-height: 1.35;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 10px rgba(0, 0, 0, 0.75);
+}
+.holo.minor .hint { color: #ffe7b0; }
+.holo .rest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(63, 212, 239, 0.22);
+}
+.holo .rest span {
+  color: #e7f3f7;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0, 0, 0, 0.75);
+}
+.holo .rest span.major { color: var(--threat); }
+.holo .rest span.minor { color: var(--warn); }
 @media (prefers-reduced-motion: reduce) {
   .hull, .hull.major, .hull::before, .stripes, .sweep, .beacon, .level, .glyph, .glyph::before, .glyph::after {
     animation: none;
