@@ -195,16 +195,39 @@ async fn pump(app: AppHandle, receivers: stream::Receivers) {
         let _ = app.emit("telemetry", snapshot.clone());
 
         let settings = state.settings.lock().await.clone();
-        if settings.arrival_alert_enabled {
-            let alert = arrival_from(&snapshot.location_hops)
-                .filter(|item| settings.arrival_kind_enabled(&item.kind));
+        let arrival_voice_on = settings.voice_enabled
+            && crate::location::arrival_kinds()
+                .iter()
+                .any(|kind| settings.callout_on(&format!("arrival.{kind}")));
+        if settings.arrival_alert_enabled || arrival_voice_on {
+            let alert = arrival_from(&snapshot.location_hops).filter(|item| {
+                (settings.arrival_alert_enabled && settings.arrival_kind_enabled(&item.kind))
+                    || (settings.voice_enabled && settings.callout_on(&format!("arrival.{}", item.kind)))
+            });
             let location_id = snapshot.location_id.clone();
             let arrived = state
                 .arrivals
                 .lock()
                 .observe(Some(location_id.as_str()), alert);
             if let Some(alert) = arrived {
-                let _ = crate::show_arrival(&app, alert).await;
+                let show_popup = settings.arrival_alert_enabled && settings.arrival_kind_enabled(&alert.kind);
+                let speak = settings.voice_enabled && settings.callout_on(&format!("arrival.{}", alert.kind));
+                if show_popup {
+                    let _ = crate::show_arrival(&app, alert.clone(), false).await;
+                }
+                if speak && state.session.lock().await.is_some() {
+                    let speak_settings = settings.clone();
+                    let speech_token = crate::voice::token();
+                    tauri::async_runtime::spawn(async move {
+                        let _ = crate::speak_bilingual_token(
+                            &speak_settings,
+                            &alert.voice_zh,
+                            &alert.voice_en,
+                            crate::voice_fx::SpeakTone::Calm,
+                            speech_token,
+                        );
+                    });
+                }
             }
         }
 
@@ -213,7 +236,7 @@ async fn pump(app: AppHandle, receivers: stream::Receivers) {
             if settings.board_alert_enabled {
                 let _ = crate::show_board(&app, alert).await;
             } else if settings.voice_enabled
-                && settings.board_voice_enabled
+                && settings.callout_on("board")
                 && state.session.lock().await.is_some()
             {
                 let speak_settings = settings.clone();
@@ -233,10 +256,8 @@ async fn pump(app: AppHandle, receivers: stream::Receivers) {
         let (_threat_edges, mut state_lines, active_threats, door_alerts, threat_voice) = {
             let mut watch = state.watch.lock();
             let threat_edges = watch.observe_threats(&snapshot);
-            let state_voice_enabled = settings.state_voice_enabled;
-            let state_voice_items = settings.state_voice_items.clone();
             let state_lines = watch.observe_states(&snapshot, |id| {
-                state_voice_enabled && state_voice_items.iter().any(|item| item == id)
+                settings.callout_on(&format!("state.{id}"))
             });
             let door_alerts = watch.observe_doors(&snapshot);
             let threat_voice = watch.take_threat_voice(&snapshot);
@@ -254,41 +275,52 @@ async fn pump(app: AppHandle, receivers: stream::Receivers) {
         if settings.threat_alert_enabled {
             let _ = app.emit("threat-state", active_threats.clone());
             let _ = crate::apply_threat_window(&app, !active_threats.is_empty()).await;
-            if settings.voice_enabled
-                && settings.threat_voice_enabled
-                && !threat_voice.is_empty()
-                && state.session.lock().await.is_some()
-                && crate::voice::token() == speech_token
-            {
-                let speak_settings = settings.clone();
-                tauri::async_runtime::spawn_blocking(move || {
-                    for alert in threat_voice {
-                        let _ = crate::speak_bilingual_token(
-                            &speak_settings,
-                            &alert.voice_zh,
-                            &alert.voice_en,
-                            crate::voice_fx::SpeakTone::Urgent,
-                            speech_token,
-                        );
-                    }
-                });
-            }
         } else {
             let _ = crate::apply_threat_window(&app, false).await;
         }
 
+        let threat_voice: Vec<_> = threat_voice
+            .into_iter()
+            .filter(|alert| settings.callout_on(&threat_callout_id(alert)))
+            .collect();
+        if settings.voice_enabled
+            && !threat_voice.is_empty()
+            && state.session.lock().await.is_some()
+            && crate::voice::token() == speech_token
+        {
+            let speak_settings = settings.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                for alert in threat_voice {
+                    let _ = crate::speak_bilingual_token(
+                        &speak_settings,
+                        &alert.voice_zh,
+                        &alert.voice_en,
+                        crate::voice_fx::SpeakTone::Urgent,
+                        speech_token,
+                    );
+                }
+            });
+        }
+
         state.flight.lock().observe(&snapshot);
         let threshold_alerts = state.thresholds.lock().observe(&snapshot, &settings);
-        if !threshold_alerts.is_empty() {
+        if settings.threshold_alert_enabled && !threshold_alerts.is_empty() {
             let _ = app.emit("threshold", threshold_alerts.clone());
-            if settings.voice_enabled
-                && settings.threshold_voice_enabled
-                && state.session.lock().await.is_some()
-                && crate::voice::token() == speech_token
-            {
-                let speak_settings = settings.clone();
+        }
+        if settings.voice_enabled
+            && !threshold_alerts.is_empty()
+            && state.session.lock().await.is_some()
+            && crate::voice::token() == speech_token
+        {
+            let speak_settings = settings.clone();
+            let spoken: Vec<_> = threshold_alerts
+                .iter()
+                .filter(|alert| settings.callout_on(&format!("threshold.{}", alert.id)))
+                .cloned()
+                .collect();
+            if !spoken.is_empty() {
                 tauri::async_runtime::spawn_blocking(move || {
-                    for alert in threshold_alerts {
+                    for alert in spoken {
                         let _ = crate::speak_bilingual_token(
                             &speak_settings,
                             &alert.zh,
@@ -302,10 +334,17 @@ async fn pump(app: AppHandle, receivers: stream::Receivers) {
         }
 
         let (diet_alerts, diet_voice) = state.diets.lock().observe(&snapshot, &settings);
-        let _ = app.emit("diet-state", diet_alerts.clone());
-        let _ = crate::apply_diet_window(&app, !diet_alerts.is_empty()).await;
+        if settings.diet_alert_enabled {
+            let _ = app.emit("diet-state", diet_alerts.clone());
+            let _ = crate::apply_diet_window(&app, !diet_alerts.is_empty()).await;
+        } else {
+            let _ = crate::apply_diet_window(&app, false).await;
+        }
+        let diet_voice: Vec<_> = diet_voice
+            .into_iter()
+            .filter(|alert| settings.callout_on(&format!("diet.{}", alert.id)))
+            .collect();
         if settings.voice_enabled
-            && settings.diet_voice_enabled
             && !diet_voice.is_empty()
             && state.session.lock().await.is_some()
             && crate::voice::token() == speech_token
@@ -330,7 +369,6 @@ async fn pump(app: AppHandle, receivers: stream::Receivers) {
         }
 
         if settings.voice_enabled
-            && settings.state_voice_enabled
             && !state_lines.is_empty()
             && state.session.lock().await.is_some()
             && crate::voice::token() == speech_token
@@ -386,6 +424,14 @@ pub async fn trigger_action(
         .await
         .map_err(|e| e.to_string())?;
     Ok(status_label(status).into())
+}
+
+fn threat_callout_id(alert: &crate::watch::ThreatAlert) -> String {
+    if alert.id == "ann_radr" && alert.level != "major" {
+        "threat.ann_radr.minor".into()
+    } else {
+        format!("threat.{}", alert.id)
+    }
 }
 
 fn status_label(status: TriggerGameActionStatus) -> &'static str {

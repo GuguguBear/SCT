@@ -27,7 +27,7 @@ impl DietWatch {
     }
 
     pub fn observe(&mut self, snapshot: &Snapshot, settings: &Settings) -> (Vec<DietAlert>, Vec<DietAlert>) {
-        if !settings.diet_alert_enabled || (snapshot.status != "connected" && !snapshot.demo) {
+        if (!settings.diet_alert_enabled && !settings.diet_voice_enabled) || (snapshot.status != "connected" && !snapshot.demo) {
             self.settle = 0;
             self.levels.clear();
             return (Vec::new(), Vec::new());

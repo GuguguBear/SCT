@@ -25,7 +25,7 @@ impl ThresholdWatch {
     }
 
     pub fn observe(&mut self, snapshot: &Snapshot, settings: &Settings) -> Vec<ThresholdAlert> {
-        if !settings.threshold_alert_enabled || snapshot.status != "connected" {
+        if (!settings.threshold_alert_enabled && !settings.threshold_voice_enabled) || snapshot.status != "connected" {
             self.settle = 0;
             return Vec::new();
         }

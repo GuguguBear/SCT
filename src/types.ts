@@ -64,6 +64,8 @@ export type SettingsView = {
   share_telemetry_with_cloud: boolean;
   voice_enabled: boolean;
   speak_replies: boolean;
+  callout_lang: "ui" | "zh" | "en" | "both";
+  callout_items: string[];
   overlay_enabled: boolean;
   overlay_click_through: boolean;
   overlay_locked: boolean;

@@ -24,9 +24,10 @@ import {
   type ThresholdAlert,
 } from "./types";
 import { onDiet, onThreshold } from "./api";
+import { CALLOUTS, DEFAULT_CALLOUT_ITEMS, calloutLine, type CalloutGroup } from "./callouts";
 
 type Page = "dash" | "actions" | "ai" | "tablet" | "settings";
-type SettingsTab = "link" | "overlay" | "alerts" | "voice" | "ai" | "update" | "about";
+type SettingsTab = "link" | "overlay" | "alerts" | "callouts" | "voice" | "ai" | "update" | "about";
 
 const OVERLAY_FIELD_GROUPS = [
   { id: "flight", fields: ["speed", "alt", "radar_alt", "heading"] },
@@ -73,7 +74,7 @@ let localModels: string[] = [];
 let cloudModels: string[] = [];
 let localModelStatus = "";
 let cloudModelStatus = "";
-let appVersion = "0.1.12";
+let appVersion = "0.1.13";
 let pendingUpdate: Update | null = null;
 let updateStatus = "";
 let updateBusy = false;
@@ -95,20 +96,13 @@ let thresholdAlert: ThresholdAlert | null = null;
 let dietAlerts: DietAlert[] = [];
 
 const ANN = ["ann_pwr", "ann_wpn", "ann_thr", "ann_shld", "ann_cool", "ann_qdrv", "ann_radr", "ann_prox", "ann_hit", "ann_misl"];
-const STATE_VOICE_IDS = [
+const DEFAULT_STATE_VOICE_ITEMS = [
   "gear", "vtol", "transformation", "doors_open", "doors_lock", "lights", "light_amp", "master_mode", "master_spooled",
   "qt_state", "is_landed", "pwr_all", "pwr_engines", "pwr_weapons", "pwr_shields", "pwr_coolers", "pwr_life_support",
-  "pwr_gravity_gen", "pwr_sensors", "ifcs_coupled", "ifcs_esp", "ifcs_gravity_comp", "ifcs_g_safe", "ifcs_speed_limiter",
-  "ifcs_cruise", "ifcs_prox_assist", "ifcs_stability", "boost_engaged", "armistice_zone", "wpn_gimbal",
+  "pwr_gravity_gen", "pwr_sensors", "ifcs_coupled", "ifcs_esp", "ifcs_gravity_comp", "ifcs_speed_limiter",
+  "ifcs_cruise", "ifcs_prox_assist", "ifcs_stability", "armistice_zone", "wpn_gimbal",
 ];
-const DEFAULT_STATE_VOICE_ITEMS = STATE_VOICE_IDS.filter((id) => id !== "boost_engaged" && id !== "ifcs_g_safe");
 const ARRIVAL_KINDS = ["system", "star", "planet", "moon", "city", "station", "jump", "poi"] as const;
-
-function stateVoiceLabel(id: string) {
-  const key = `voice.state.${id}`;
-  const text = t(key);
-  return text === key ? fieldLabel(id, id) : text;
-}
 
 function statusClass(status?: string) {
   if (status === "connected") return "ok";
@@ -690,12 +684,50 @@ function settingsPage() {
   return `
     <div class="settings-layout">
       <div class="settings-tabs">
-        ${(["link", "overlay", "alerts", "voice", "ai", "update", "about"] as SettingsTab[]).map((tab) => `<button class="btn ${settingsTab === tab ? "primary" : ""}" data-settings-tab="${tab}">${t(`settings.tab.${tab}`)}</button>`).join("")}
+        ${(["link", "overlay", "alerts", "callouts", "voice", "ai", "update", "about"] as SettingsTab[]).map((tab) => `<button class="btn ${settingsTab === tab ? "primary" : ""}" data-settings-tab="${tab}">${t(`settings.tab.${tab}`)}</button>`).join("")}
         ${settingsTab === "about" ? "" : `<span class="muted settings-save" id="settings-save-status">${settingsSaveStatus || t("settings.autosave")}</span>`}
       </div>
       <div class="settings-scroll">${settingsPane()}</div>
     </div>
   `;
+}
+
+function calloutsPane(s: SettingsView | null) {
+  const enabled = new Set(s?.callout_items ?? DEFAULT_CALLOUT_ITEMS);
+  const lang = s?.callout_lang ?? "ui";
+  const groups: CalloutGroup[] = ["arrival", "board", "threat", "threshold", "diet", "state"];
+  return `<div class="settings-pane callout-settings">
+    ${panel(
+      t("settings.tab.callouts"),
+      `<div class="form">
+        <label>${t("settings.calloutLang")}
+          <select id="callout-lang">
+            <option value="ui" ${lang === "ui" ? "selected" : ""}>${t("settings.calloutLangUi")}</option>
+            <option value="zh" ${lang === "zh" ? "selected" : ""}>${t("settings.voiceZh")}</option>
+            <option value="en" ${lang === "en" ? "selected" : ""}>${t("settings.voiceEn")}</option>
+            <option value="both" ${lang === "both" ? "selected" : ""}>${t("settings.voiceBoth")}</option>
+          </select>
+        </label>
+        <p class="muted">${t("settings.calloutLangHelp")}</p>
+        <p class="muted">${t("settings.calloutHelp")}</p>
+      </div>`,
+    )}
+    ${groups.map((group) => panel(
+      t(`settings.calloutGroup.${group}`),
+      `<div class="callout-grid">
+        ${CALLOUTS.filter((item) => item.group === group).map((item) => {
+          const line = calloutLine(getLang(), item.id);
+          return `<label class="callout-card">
+            <input type="checkbox" data-callout="${item.id}" ${enabled.has(item.id) ? "checked" : ""} />
+            <span>
+              <b>${escapeHtml(line.say)}</b>
+              <small>${escapeHtml(line.meaning)}</small>
+            </span>
+          </label>`;
+        }).join("")}
+      </div>`,
+    )).join("")}
+  </div>`;
 }
 
 function settingsPane() {
@@ -767,40 +799,25 @@ function settingsPane() {
       )}
     </div>`;
   }
+  if (settingsTab === "callouts") {
+    return calloutsPane(s);
+  }
   if (settingsTab === "voice") {
-    const enabledItems = new Set(s?.state_voice_items ?? DEFAULT_STATE_VOICE_ITEMS);
     const rawVoice = s?.voice_profile === "raw";
     const blendOff = !s?.voice_blend_zh && !s?.voice_blend_en;
     return `<div class="settings-pane voice-settings">
       ${panel(
         t("settings.voiceSwitches"),
         `<div class="form">
-          <div class="voice-switch-grid voice-switch-grid-main">
-            <label class="check"><input id="arrival-voice" type="checkbox" ${s?.arrival_voice_enabled ? "checked" : ""} />${t("settings.arrivalVoice")}</label>
-            <label class="check"><input id="board-voice" type="checkbox" ${s?.board_voice_enabled !== false ? "checked" : ""} />${t("settings.boardVoice")}</label>
-            <label class="check"><input id="threat-voice" type="checkbox" ${s?.threat_voice_enabled ? "checked" : ""} />${t("settings.threatVoice")}</label>
-            <label class="check"><input id="threshold-voice" type="checkbox" ${s?.threshold_voice_enabled !== false ? "checked" : ""} />${t("settings.thresholdVoice")}</label>
-            <label class="check"><input id="diet-voice" type="checkbox" ${s?.diet_voice_enabled !== false ? "checked" : ""} />${t("settings.dietVoice")}</label>
-            <label class="check"><input id="speak-replies" type="checkbox" ${s?.speak_replies ? "checked" : ""} />${t("settings.speak")}</label>
-            <label class="check"><input id="state-voice" type="checkbox" ${s?.state_voice_enabled ? "checked" : ""} />${t("settings.stateVoice")}</label>
-          </div>
-          <p class="muted">${t("settings.voiceStateHelp")}</p>
-          <div class="voice-switch-grid">
-            ${STATE_VOICE_IDS.map((id) => `<label class="check"><input type="checkbox" data-state-voice="${id}" ${enabledItems.has(id) ? "checked" : ""} ${s?.state_voice_enabled === false ? "disabled" : ""} />${stateVoiceLabel(id)}</label>`).join("")}
-          </div>
+          <label class="check"><input id="speak-replies" type="checkbox" ${s?.speak_replies ? "checked" : ""} />${t("settings.speak")}</label>
+          <p class="muted">${t("settings.calloutsMoved")}</p>
         </div>`,
       )}
       ${panel(
       t("panel.voice"),
       `<div class="voice-board">
         <div class="voice-toolbar">
-          <label>${t("settings.voiceMode")}
-            <select id="voice-mode">
-              <option value="both" ${s?.arrival_voice_mode === "both" ? "selected" : ""}>${t("settings.voiceBoth")}</option>
-              <option value="zh" ${s?.arrival_voice_mode === "zh" ? "selected" : ""}>${t("settings.voiceZh")}</option>
-              <option value="en" ${s?.arrival_voice_mode === "en" ? "selected" : ""}>${t("settings.voiceEn")}</option>
-            </select>
-          </label>
+          <p class="muted">${t("settings.calloutLangOnCallouts")}</p>
           <div class="toolbar">
             <button class="btn" id="refresh-voices">${t("settings.refreshVoices")}</button>
             <span class="muted" id="voice-status">${voiceStatus || t("settings.voiceCount", { count: voices.length })}</span>
@@ -1476,8 +1493,12 @@ function settingsPatch() {
     arrival_kinds: app.querySelector("[data-arrival-kind]")
       ? [...app.querySelectorAll<HTMLInputElement>("[data-arrival-kind]")].filter((item) => item.checked).map((item) => item.dataset.arrivalKind ?? "")
       : settings?.arrival_kinds ?? [...ARRIVAL_KINDS],
-    arrival_voice_enabled: flag("arrival-voice", settings?.arrival_voice_enabled ?? false),
-    arrival_voice_mode: text("voice-mode", settings?.arrival_voice_mode ?? "both") || "both",
+    arrival_voice_enabled: settings?.arrival_voice_enabled ?? true,
+    arrival_voice_mode: settings?.arrival_voice_mode ?? "both",
+    callout_lang: (text("callout-lang", settings?.callout_lang ?? "ui") || "ui") as SettingsView["callout_lang"],
+    callout_items: app.querySelector("[data-callout]")
+      ? [...app.querySelectorAll<HTMLInputElement>("[data-callout]")].filter((item) => item.checked).map((item) => item.dataset.callout ?? "")
+      : settings?.callout_items ?? DEFAULT_CALLOUT_ITEMS,
     arrival_voice_zh: text("voice-zh", settings?.arrival_voice_zh ?? ""),
     arrival_voice_en: text("voice-en", settings?.arrival_voice_en ?? ""),
     arrival_voice_rate: num("voice-rate", settings?.arrival_voice_rate ?? 1),
@@ -1496,13 +1517,11 @@ function settingsPatch() {
     arrival_panel_width: num("arrival-width", settings?.arrival_panel_width ?? 920),
     arrival_panel_height: num("arrival-height", settings?.arrival_panel_height ?? 280),
     threat_alert_enabled: flag("threat-alert", settings?.threat_alert_enabled ?? false),
-    threat_voice_enabled: flag("threat-voice", settings?.threat_voice_enabled ?? false),
-    state_voice_enabled: flag("state-voice", settings?.state_voice_enabled ?? false),
-    state_voice_items: app.querySelector("[data-state-voice]")
-      ? [...app.querySelectorAll<HTMLInputElement>("[data-state-voice]")].filter((item) => item.checked).map((item) => item.dataset.stateVoice ?? "")
-      : settings?.state_voice_items ?? DEFAULT_STATE_VOICE_ITEMS,
+    threat_voice_enabled: settings?.threat_voice_enabled ?? true,
+    state_voice_enabled: settings?.state_voice_enabled ?? true,
+    state_voice_items: settings?.state_voice_items ?? DEFAULT_STATE_VOICE_ITEMS,
     board_alert_enabled: flag("board-alert", settings?.board_alert_enabled ?? true),
-    board_voice_enabled: flag("board-voice", settings?.board_voice_enabled ?? true),
+    board_voice_enabled: settings?.board_voice_enabled ?? true,
     door_alert_enabled: flag("door-alert", settings?.door_alert_enabled ?? true),
     auto_update_enabled: flag("auto-update", settings?.auto_update_enabled ?? true),
     lan_enabled: flag("lan-enabled", settings?.lan_enabled ?? false),
@@ -1515,14 +1534,14 @@ function settingsPatch() {
       ? [...app.querySelectorAll<HTMLInputElement>("[data-overlay-field]")].filter((item) => item.checked).map((item) => item.dataset.overlayField ?? "")
       : settings?.overlay_fields ?? [],
     threshold_alert_enabled: flag("threshold-alert", settings?.threshold_alert_enabled ?? true),
-    threshold_voice_enabled: flag("threshold-voice", settings?.threshold_voice_enabled ?? true),
+    threshold_voice_enabled: settings?.threshold_voice_enabled ?? true,
     alert_h2: num("alert-h2", settings?.alert_h2 ?? 0.25),
     alert_qt: num("alert-qt", settings?.alert_qt ?? 0.2),
     alert_shields: num("alert-shields", settings?.alert_shields ?? 0.25),
     alert_hull: num("alert-hull", settings?.alert_hull ?? 0.3),
     alert_oxygen: num("alert-oxygen", settings?.alert_oxygen ?? 0.25),
     diet_alert_enabled: flag("diet-alert", settings?.diet_alert_enabled ?? true),
-    diet_voice_enabled: flag("diet-voice", settings?.diet_voice_enabled ?? true),
+    diet_voice_enabled: settings?.diet_voice_enabled ?? true,
     diet_notice: num("diet-notice", settings?.diet_notice ?? 0.5),
     diet_warn: num("diet-warn", settings?.diet_warn ?? 0.25),
     diet_critical: num("diet-critical", settings?.diet_critical ?? 0.1),
@@ -1801,7 +1820,7 @@ async function boot() {
   aiProviders = await api.listAiProviders().catch(() => []);
   snapshot = await api.getSnapshot();
   maximized = await win.isMaximized().catch(() => false);
-  appVersion = await getVersion().catch(() => "0.1.12");
+  appVersion = await getVersion().catch(() => "0.1.13");
   app.addEventListener("pointerdown", holdPointer);
   window.addEventListener("pointerup", releasePointer, true);
   window.addEventListener("pointercancel", releasePointer, true);

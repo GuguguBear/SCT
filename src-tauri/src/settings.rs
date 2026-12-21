@@ -17,6 +17,10 @@ pub struct Settings {
     pub share_telemetry_with_cloud: bool,
     pub voice_enabled: bool,
     pub speak_replies: bool,
+    #[serde(default = "default_callout_lang")]
+    pub callout_lang: String,
+    #[serde(default)]
+    pub callout_items: Option<Vec<String>>,
     pub overlay_enabled: bool,
     pub overlay_click_through: bool,
     pub overlay_locked: bool,
@@ -145,6 +149,8 @@ impl Default for Settings {
             share_telemetry_with_cloud: false,
             voice_enabled: true,
             speak_replies: true,
+            callout_lang: default_callout_lang(),
+            callout_items: Some(default_callout_items()),
             overlay_enabled: false,
             overlay_click_through: true,
             overlay_locked: true,
@@ -250,6 +256,8 @@ impl Settings {
             share_telemetry_with_cloud: self.share_telemetry_with_cloud,
             voice_enabled: self.voice_enabled,
             speak_replies: self.speak_replies,
+            callout_lang: normalize_callout_lang(&self.callout_lang),
+            callout_items: self.resolved_callout_items(),
             overlay_enabled: self.overlay_enabled,
             overlay_click_through: self.overlay_locked,
             overlay_locked: self.overlay_locked,
@@ -328,6 +336,8 @@ pub struct SettingsView {
     pub share_telemetry_with_cloud: bool,
     pub voice_enabled: bool,
     pub speak_replies: bool,
+    pub callout_lang: String,
+    pub callout_items: Vec<String>,
     pub overlay_enabled: bool,
     pub overlay_click_through: bool,
     pub overlay_locked: bool,
@@ -404,6 +414,8 @@ pub struct SettingsPatch {
     pub share_telemetry_with_cloud: Option<bool>,
     pub voice_enabled: Option<bool>,
     pub speak_replies: Option<bool>,
+    pub callout_lang: Option<String>,
+    pub callout_items: Option<Vec<String>>,
     pub overlay_enabled: Option<bool>,
     pub overlay_click_through: Option<bool>,
     pub overlay_locked: Option<bool>,
@@ -530,6 +542,12 @@ pub fn apply_patch(settings: &mut Settings, patch: SettingsPatch) {
     }
     if let Some(v) = patch.speak_replies {
         settings.speak_replies = v;
+    }
+    if let Some(v) = patch.callout_lang {
+        settings.callout_lang = normalize_callout_lang(&v);
+    }
+    if let Some(v) = patch.callout_items {
+        settings.callout_items = Some(normalize_callout_items(&v));
     }
     if let Some(v) = patch.overlay_enabled {
         settings.overlay_enabled = v;
@@ -713,6 +731,7 @@ pub fn apply_patch(settings: &mut Settings, patch: SettingsPatch) {
     if let Some(v) = patch.hud_positions {
         settings.hud_positions = v;
     }
+    settings.sync_callout_items();
 }
 
 pub fn resolve_voice_defaults(settings: &mut Settings) {
@@ -752,10 +771,16 @@ pub fn resolve_voice_defaults(settings: &mut Settings) {
     settings.ui_language = normalize_language(&settings.ui_language);
     settings.ui_theme = normalize_theme(&settings.ui_theme);
     settings.arrival_kinds = normalize_arrival_kinds(&settings.arrival_kinds);
+    if settings.callout_items.is_none() && matches!(settings.arrival_voice_mode.as_str(), "zh" | "en" | "both") {
+        settings.callout_lang = settings.arrival_voice_mode.clone();
+    }
+    settings.callout_lang = normalize_callout_lang(&settings.callout_lang);
+    settings.sync_callout_items();
     settings.state_voice_items = normalize_state_voice_items(&settings.state_voice_items);
     if settings.state_voice_items == legacy_default_state_voice_items() {
         settings.state_voice_items = default_state_voice_items();
     }
+    settings.sync_callout_items();
     settings.overlay_fields = normalize_overlay_fields(&settings.overlay_fields);
     if settings.quick_actions.len() > 12 {
         settings.quick_actions.truncate(12);
@@ -805,6 +830,111 @@ fn normalize_theme(value: &str) -> String {
     }
 }
 
+fn default_callout_lang() -> String {
+    "ui".into()
+}
+
+fn normalize_callout_lang(value: &str) -> String {
+    match value {
+        "zh" | "en" | "both" | "ui" => value.to_string(),
+        _ => default_callout_lang(),
+    }
+}
+
+pub fn callout_ids() -> Vec<String> {
+    let mut ids = Vec::new();
+    for kind in crate::location::arrival_kinds() {
+        ids.push(format!("arrival.{kind}"));
+    }
+    ids.push("board".into());
+    for id in [
+        "threat.ann_misl",
+        "threat.ann_hit",
+        "threat.ann_prox",
+        "threat.ann_shld",
+        "threat.ann_pwr",
+        "threat.ann_wpn",
+        "threat.ann_thr",
+        "threat.ann_cool",
+        "threat.ann_qdrv",
+        "threat.ann_radr.minor",
+        "threat.ann_radr",
+        "threat.crime_stat",
+        "threat.shields",
+        "threat.hull",
+        "threat.shield_front",
+        "threat.shield_back",
+        "threat.shield_left",
+        "threat.shield_right",
+        "threshold.h2_fuel",
+        "threshold.qt_fuel",
+        "threshold.shields",
+        "threshold.hull",
+        "threshold.oxygen",
+        "diet.hunger",
+        "diet.thirst",
+    ] {
+        ids.push(id.into());
+    }
+    for id in crate::watch::state_voice_ids() {
+        ids.push(format!("state.{id}"));
+    }
+    ids
+}
+
+fn default_callout_items() -> Vec<String> {
+    callout_ids()
+        .into_iter()
+        .filter(|id| id != "state.boost_engaged" && id != "state.ifcs_g_safe")
+        .collect()
+}
+
+fn normalize_callout_items(items: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for id in callout_ids() {
+        if items.iter().any(|item| item == &id) && !out.iter().any(|item| item == &id) {
+            out.push(id);
+        }
+    }
+    out
+}
+
+fn migrate_callout_items(settings: &Settings) -> Vec<String> {
+    let mut items = Vec::new();
+    if settings.arrival_voice_enabled {
+        for kind in crate::location::arrival_kinds() {
+            items.push(format!("arrival.{kind}"));
+        }
+    }
+    if settings.board_voice_enabled {
+        items.push("board".into());
+    }
+    if settings.threat_voice_enabled {
+        items.extend(
+            callout_ids()
+                .into_iter()
+                .filter(|id| id.starts_with("threat.")),
+        );
+    }
+    if settings.threshold_voice_enabled {
+        items.extend(
+            callout_ids()
+                .into_iter()
+                .filter(|id| id.starts_with("threshold.")),
+        );
+    }
+    if settings.diet_voice_enabled {
+        items.push("diet.hunger".into());
+        items.push("diet.thirst".into());
+    }
+    if settings.state_voice_enabled {
+        for id in normalize_state_voice_items(&settings.state_voice_items) {
+            items.push(format!("state.{id}"));
+        }
+    }
+    normalize_callout_items(&items)
+}
+
 fn default_arrival_kinds() -> Vec<String> {
     crate::location::arrival_kinds()
         .iter()
@@ -825,6 +955,50 @@ fn normalize_arrival_kinds(items: &[String]) -> Vec<String> {
 impl Settings {
     pub fn arrival_kind_enabled(&self, kind: &str) -> bool {
         self.arrival_kinds.iter().any(|item| item == kind)
+    }
+
+    pub fn callout_on(&self, id: &str) -> bool {
+        self.resolved_callout_items().iter().any(|item| item == id)
+    }
+
+    pub fn spoken_mode(&self) -> &'static str {
+        match normalize_callout_lang(&self.callout_lang).as_str() {
+            "zh" => "zh",
+            "en" => "en",
+            "both" => "both",
+            _ => {
+                if self.ui_language.starts_with("zh") {
+                    "zh"
+                } else {
+                    "en"
+                }
+            }
+        }
+    }
+
+    fn resolved_callout_items(&self) -> Vec<String> {
+        match &self.callout_items {
+            Some(items) => normalize_callout_items(items),
+            None => migrate_callout_items(self),
+        }
+    }
+
+    fn sync_callout_items(&mut self) {
+        let items = self.resolved_callout_items();
+        self.arrival_voice_enabled = items.iter().any(|item| item.starts_with("arrival."));
+        self.board_voice_enabled = items.iter().any(|item| item == "board");
+        self.threat_voice_enabled = items.iter().any(|item| item.starts_with("threat."));
+        self.threshold_voice_enabled = items.iter().any(|item| item.starts_with("threshold."));
+        self.diet_voice_enabled = items.iter().any(|item| item.starts_with("diet."));
+        self.state_voice_enabled = items.iter().any(|item| item.starts_with("state."));
+        self.state_voice_items = items
+            .iter()
+            .filter_map(|item| item.strip_prefix("state.").map(str::to_string))
+            .collect();
+        self.callout_items = Some(items);
+        if matches!(self.callout_lang.as_str(), "zh" | "en" | "both") {
+            self.arrival_voice_mode = self.callout_lang.clone();
+        }
     }
 }
 

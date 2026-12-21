@@ -855,10 +855,10 @@ fn place_window_lower(window: &WebviewWindow, width: f64, height: f64) -> Result
     Ok(())
 }
 
-pub async fn show_arrival(app: &AppHandle, mut alert: ArrivalAlert) -> Result<(), String> {
+pub async fn show_arrival(app: &AppHandle, mut alert: ArrivalAlert, speak: bool) -> Result<(), String> {
     let state = app.state::<AppState>();
     let settings = state.settings.lock().await.clone();
-    if !settings.voice_enabled || !settings.arrival_voice_enabled {
+    if !speak {
         alert.voice.clear();
     }
     if app.get_webview_window("arrival").is_none() {
@@ -879,7 +879,7 @@ pub async fn show_arrival(app: &AppHandle, mut alert: ArrivalAlert) -> Result<()
         .map_err(|e| e.to_string())?;
     window.show().map_err(|e| e.to_string())?;
     let _ = app.emit("arrival", alert.clone());
-    if settings.voice_enabled && settings.arrival_voice_enabled {
+    if speak && settings.voice_enabled {
         let speak_settings = settings.clone();
         let speak_alert = alert.clone();
         let speech_token = voice::token();
@@ -928,7 +928,7 @@ pub async fn show_board(app: &AppHandle, alert: crate::board::BoardAlert) -> Res
         .map_err(|e| e.to_string())?;
     window.show().map_err(|e| e.to_string())?;
     let _ = app.emit("board", alert.clone());
-    if settings.voice_enabled && settings.board_voice_enabled {
+    if settings.voice_enabled && settings.callout_on("board") {
         let speak_settings = settings.clone();
         let speech_token = voice::token();
         tauri::async_runtime::spawn(async move {
@@ -1065,7 +1065,7 @@ pub fn speak_bilingual_token(
     if !settings.voice_enabled {
         return Ok(());
     }
-    let mode = settings.arrival_voice_mode.as_str();
+    let mode = settings.spoken_mode();
     if mode != "en" && !zh.trim().is_empty() {
         voice::speak_token(zh, &settings.arrival_voice_zh, &settings.voice_tune("zh"), tone, token)?;
     }

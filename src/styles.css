@@ -828,6 +828,24 @@ input[type="range"]:focus::-webkit-slider-thumb { box-shadow: 0 0 0 2px rgba(63,
 .form label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
 .form label.check, label.check { display: flex; gap: 8px; align-items: center; color: var(--muted); }
 .form label.check input, label.check input { width: auto; }
+.callout-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.callout-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 8px;
+  border: 1px solid var(--line);
+  background: var(--inset);
+  color: var(--text);
+}
+.callout-card input { margin-top: 3px; }
+.callout-card b { display: block; font-size: 13px; font-weight: 600; }
+.callout-card small { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; line-height: 1.4; }
 .voice-switch-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -892,7 +910,7 @@ input[type="range"]:focus::-webkit-slider-thumb { box-shadow: 0 0 0 2px rgba(63,
   .tb-prefs select { max-width: 118px; }
 }
 @media (max-width: 860px) {
-  .settings-pane.cols, .tablet-grid { grid-template-columns: 1fr; }
+  .settings-pane.cols, .tablet-grid, .callout-grid { grid-template-columns: 1fr; }
   .tablet-head { flex-direction: column; }
   .overlay-chip-grid.faces,
   .overlay-chip-grid.quantum { grid-template-columns: repeat(2, minmax(0, 1fr)); }
