@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { AiModelList, AiProvider, ArrivalAlert, ChatResult, PendingAction, SettingsView, Snapshot, VoiceInfo } from "./types";
+import type { AiModelList, AiProvider, ArrivalAlert, ChatResult, DietAlert, FlightSummary, PendingAction, SettingsView, Snapshot, ThresholdAlert, VoiceInfo } from "./types";
 
 export const api = {
   getSettings: () => invoke<SettingsView>("get_settings"),
@@ -18,12 +18,18 @@ export const api = {
   setOverlayVisible: (visible: boolean) => invoke<void>("set_overlay_visible", { visible }),
   unlockOverlay: () => invoke<SettingsView>("unlock_overlay"),
   lockOverlay: () => invoke<SettingsView>("lock_overlay"),
+  startHudLayout: () => invoke<void>("start_hud_layout"),
+  finishHudLayout: () => invoke<void>("finish_hud_layout"),
   listVoices: () => invoke<VoiceInfo[]>("list_voices"),
   previewVoice: (lang: "zh" | "en") => invoke<void>("preview_voice", { lang }),
   speakText: (text: string) => invoke<void>("speak_text", { text }),
   listAiProviders: () => invoke<AiProvider[]>("list_ai_providers"),
   listAiModels: (provider: string, baseUrl: string, apiKey?: string) =>
     invoke<AiModelList>("list_ai_models", { provider, baseUrl, apiKey }),
+  getFlightLog: () => invoke<FlightSummary>("get_flight_log"),
+  clearFlightLog: () => invoke<void>("clear_flight_log"),
+  exportFlightLog: () => invoke<string>("export_flight_log"),
+  copyClipboard: (text: string) => invoke<void>("copy_clipboard", { text }),
 };
 
 export function onTelemetry(handler: (snapshot: Snapshot) => void): Promise<UnlistenFn> {
@@ -40,4 +46,12 @@ export function onArrival(handler: (alert: ArrivalAlert) => void): Promise<Unlis
 
 export function onOverlayConfig(handler: (config: { locked: boolean }) => void): Promise<UnlistenFn> {
   return listen<{ locked: boolean }>("overlay-config", (event) => handler(event.payload));
+}
+
+export function onThreshold(handler: (alerts: ThresholdAlert[]) => void): Promise<UnlistenFn> {
+  return listen<ThresholdAlert[]>("threshold", (event) => handler(event.payload));
+}
+
+export function onDiet(handler: (alerts: DietAlert[]) => void): Promise<UnlistenFn> {
+  return listen<DietAlert[]>("diet-state", (event) => handler(event.payload));
 }

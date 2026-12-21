@@ -1,0 +1,307 @@
+html[data-theme="day"] {
+  color-scheme: light;
+  --bg: #e7eef2;
+  --bg-2: #f4f8fa;
+  --panel: #ffffff;
+  --panel-2: #f3f7f9;
+  --inset: #eef3f6;
+  --line: #c5d3db;
+  --line-strong: #7f9aa6;
+  --text: #1b2c34;
+  --muted: #5b727c;
+  --accent: #1d6d82;
+  --amber: #9a6a10;
+  --good: #1b8a62;
+  --warn: #9a6a10;
+  --bad: #c43b48;
+  --titlebar: #f7fbfc;
+  --rail: #eef4f7;
+  --foot: #e4ecef;
+  --input: #ffffff;
+  --btn: #f4f8fa;
+  --btn-hover: #e7f1f4;
+  --btn-primary: #d7ebf0;
+  --btn-border: #9bb3bd;
+  --value: #16323c;
+  --radius: 4px;
+  --hud-bg: rgba(247, 251, 252, 0.94);
+  --hud-line: rgba(29, 109, 130, 0.45);
+  --hud-cell: rgba(255, 255, 255, 0.96);
+  font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+html[data-theme="day"] .shell {
+  border-color: #c5d3db;
+  background: linear-gradient(180deg, #f7fbfc, #e7eef2 42%, #e3ebef);
+}
+html[data-theme="day"] .panel {
+  background: #ffffff;
+  box-shadow: 0 1px 0 rgba(22, 50, 60, 0.04);
+}
+html[data-theme="day"] .panel::before,
+html[data-theme="day"] .panel::after { display: none; }
+html[data-theme="day"] .panel-h { background: #f4f8fa; }
+html[data-theme="day"] .kv { border-bottom-color: #e1eaee; }
+html[data-theme="day"] .banner,
+html[data-theme="day"] .banner.warn { background: #fff6e4; border-color: #e0c48a; }
+html[data-theme="day"] .banner.notice { background: #e8f6f1; border-color: #8ecbb8; color: #1b8a62; }
+html[data-theme="day"] .banner.critical { background: #fdecee; border-color: #e3a0a7; }
+html[data-theme="day"] .lamp { background: #f7fbfc; }
+html[data-theme="day"] .action-key,
+html[data-theme="day"] .msg.user { background: #eef5f7; }
+html[data-theme="day"] .hud::before,
+html[data-theme="day"] .hud::after { display: none; }
+html[data-theme="day"] .hud { box-shadow: 0 8px 24px rgba(22, 50, 60, 0.12); }
+html[data-theme="day"] .hull,
+html[data-theme="day"] .panel.notice,
+html[data-theme="day"] .panel.warn,
+html[data-theme="day"] .panel.critical {
+  clip-path: none;
+  border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(22, 50, 60, 0.16);
+}
+html[data-theme="day"] .hull {
+  background: #fff8ef;
+  color: #6a4a12;
+}
+html[data-theme="day"] .hull.major { background: #fff1f2; color: #8a2430; }
+html[data-theme="day"] .zh,
+html[data-theme="day"] .line { color: #1b2c34; text-shadow: none; }
+html[data-theme="day"] .detail,
+html[data-theme="day"] .meta { color: #4d6670; }
+
+html[data-theme="night"] {
+  --bg: #0a1018;
+  --bg-2: #0e1620;
+  --panel: #121b26;
+  --panel-2: #172230;
+  --inset: #0c131c;
+  --line: #2a3b4c;
+  --line-strong: #4d6780;
+  --text: #d5e0e8;
+  --muted: #8ea0ad;
+  --accent: #8aa4b8;
+  --amber: #d2b06a;
+  --good: #7dcaa8;
+  --titlebar: #101822;
+  --rail: #0d141d;
+  --foot: #0c131b;
+  --input: #0c131c;
+  --btn: #16202b;
+  --btn-hover: #1c2a38;
+  --btn-primary: #243444;
+  --btn-border: #3d5368;
+  --value: #e7eef3;
+  --hud-bg: rgba(10, 16, 24, 0.9);
+  --hud-line: rgba(138, 164, 184, 0.45);
+  --hud-cell: rgba(16, 24, 34, 0.94);
+  font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+html[data-theme="night"] .shell {
+  border-color: #243444;
+  background: #0a1018;
+}
+html[data-theme="night"] .panel {
+  background: #121b26;
+}
+html[data-theme="night"] .panel::before,
+html[data-theme="night"] .panel::after { display: none; }
+html[data-theme="night"] .hud::before,
+html[data-theme="night"] .hud::after { display: none; }
+
+html[data-theme="industrial"] {
+  --bg: #161512;
+  --bg-2: #1d1b17;
+  --panel: #24211c;
+  --panel-2: #2c2822;
+  --inset: #1a1814;
+  --line: #5a5144;
+  --line-strong: #8a7a62;
+  --text: #f0e6d4;
+  --muted: #b5a78f;
+  --accent: #d4782a;
+  --amber: #e0b000;
+  --good: #9cbf6a;
+  --bad: #e25b4a;
+  --titlebar: #211e19;
+  --rail: #1c1a16;
+  --foot: #1a1814;
+  --input: #1a1814;
+  --btn: #2a261f;
+  --btn-hover: #353027;
+  --btn-primary: #4a3218;
+  --btn-border: #8a6a3a;
+  --value: #f6eedf;
+  --hud-bg: rgba(28, 26, 22, 0.94);
+  --hud-line: #d4782a;
+  --hud-cell: rgba(36, 33, 28, 0.96);
+  font-family: "Bahnschrift", "Microsoft YaHei", sans-serif;
+}
+html[data-theme="industrial"] .shell {
+  border: 2px solid #5a5144;
+  background:
+    linear-gradient(180deg, rgba(224, 176, 0, 0.08), transparent 70px),
+    repeating-linear-gradient(90deg, #161512 0 18px, #1a1814 18px 19px);
+}
+html[data-theme="industrial"] .titlebar {
+  border-bottom: 3px solid #d4782a;
+  background:
+    repeating-linear-gradient(-45deg, #e0b000 0 10px, #1a1814 10px 20px) 0 0 / 100% 4px no-repeat,
+    #211e19;
+}
+html[data-theme="industrial"] .panel {
+  background: #24211c;
+  border: 2px solid #5a5144;
+  box-shadow: inset 0 0 0 1px #3a342b;
+}
+html[data-theme="industrial"] .panel::before,
+html[data-theme="industrial"] .panel::after {
+  width: 6px;
+  height: 6px;
+  border: 0;
+  background: #8a7a62;
+  border-radius: 50%;
+}
+html[data-theme="industrial"] .panel::before { top: 4px; left: 4px; }
+html[data-theme="industrial"] .panel::after { right: 4px; bottom: 4px; }
+html[data-theme="industrial"] .panel-h h2,
+html[data-theme="industrial"] .mark { letter-spacing: 0.22em; text-transform: uppercase; }
+html[data-theme="industrial"] .btn { border-width: 2px; letter-spacing: 0.12em; text-transform: uppercase; }
+html[data-theme="industrial"] .hud {
+  border-width: 2px;
+  background:
+    repeating-linear-gradient(-45deg, rgba(224, 176, 0, 0.18) 0 8px, transparent 8px 16px) 0 0 / 100% 6px no-repeat,
+    var(--hud-bg);
+}
+html[data-theme="industrial"] .hull,
+html[data-theme="industrial"] #diet .panel,
+html[data-theme="industrial"] #door .panel {
+  clip-path: none;
+  border-width: 2px;
+  border-radius: 0;
+}
+
+html[data-theme="dos"] {
+  --bg: #000000;
+  --bg-2: #000000;
+  --panel: #000000;
+  --panel-2: #041204;
+  --inset: #000000;
+  --line: #1f8a3a;
+  --line-strong: #33ff66;
+  --text: #c8ffd0;
+  --muted: #7dcc8a;
+  --accent: #33ff66;
+  --amber: #ffe066;
+  --good: #33ff66;
+  --bad: #ff6666;
+  --titlebar: #000000;
+  --rail: #000000;
+  --foot: #000000;
+  --input: #000000;
+  --btn: #000000;
+  --btn-hover: #041804;
+  --btn-primary: #062406;
+  --btn-border: #33ff66;
+  --value: #d8ffd8;
+  --hud-bg: rgba(0, 0, 0, 0.94);
+  --hud-line: #33ff66;
+  --hud-cell: #000000;
+  font-family: "Lucida Console", Consolas, monospace;
+}
+html[data-theme="dos"] .shell {
+  border: 1px solid #33ff66;
+  background: #000;
+}
+html[data-theme="dos"] .titlebar,
+html[data-theme="dos"] .rail,
+html[data-theme="dos"] .foot,
+html[data-theme="dos"] .panel,
+html[data-theme="dos"] .panel-h {
+  background: #000;
+  border-color: #1f8a3a;
+}
+html[data-theme="dos"] .panel::before,
+html[data-theme="dos"] .panel::after,
+html[data-theme="dos"] .hud::before,
+html[data-theme="dos"] .hud::after { display: none; }
+html[data-theme="dos"] .panel,
+html[data-theme="dos"] .hud,
+html[data-theme="dos"] .btn,
+html[data-theme="dos"] input,
+html[data-theme="dos"] select {
+  border-radius: 0;
+  box-shadow: none;
+}
+html[data-theme="dos"] .btn { letter-spacing: 0; }
+html[data-theme="dos"] .btn::before { content: "[ "; }
+html[data-theme="dos"] .btn::after { content: " ]"; }
+html[data-theme="dos"] .rail button.active,
+html[data-theme="dos"] .rail button:hover {
+  background: #041804;
+  box-shadow: none;
+  color: #33ff66;
+}
+html[data-theme="dos"] .gauge .rule,
+html[data-theme="dos"] .seg { display: none; }
+html[data-theme="dos"] .status-pill { border-radius: 0; }
+html[data-theme="dos"] .hull,
+html[data-theme="dos"] #diet .panel,
+html[data-theme="dos"] #door .panel {
+  clip-path: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: #000;
+  animation: none;
+}
+html[data-theme="dos"] .stripes,
+html[data-theme="dos"] .sweep,
+html[data-theme="dos"] .scan,
+html[data-theme="dos"] .fx-layer { display: none; }
+html[data-theme="dos"] .zh,
+html[data-theme="dos"] .line { text-shadow: none; color: #d8ffd8; }
+
+html[data-theme="lime"] {
+  --bg: #050805;
+  --bg-2: #0a1008;
+  --panel: #0d140a;
+  --panel-2: #121a0e;
+  --inset: #080c06;
+  --line: #3d5a22;
+  --line-strong: #7aaa38;
+  --text: #f2ffd8;
+  --muted: #a8bf86;
+  --accent: #b6ff2e;
+  --amber: #e8ff6a;
+  --good: #b6ff2e;
+  --bad: #ff5a68;
+  --titlebar: #0a1008;
+  --rail: #080c06;
+  --foot: #080c06;
+  --input: #080c06;
+  --btn: #121a0e;
+  --btn-hover: #1a2614;
+  --btn-primary: #243814;
+  --btn-border: #7aaa38;
+  --value: #f7ffe8;
+  --hud-bg: rgba(8, 12, 6, 0.92);
+  --hud-line: #b6ff2e;
+  --hud-cell: rgba(13, 20, 10, 0.96);
+  font-family: "Bahnschrift", "Microsoft YaHei", sans-serif;
+}
+html[data-theme="lime"] .shell {
+  border-color: #3d5a22;
+  background:
+    linear-gradient(135deg, rgba(182, 255, 46, 0.08), transparent 40%),
+    #050805;
+}
+html[data-theme="lime"] .panel {
+  background: #0d140a;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+}
+html[data-theme="lime"] .panel::before,
+html[data-theme="lime"] .panel::after { display: none; }
+html[data-theme="lime"] .btn { letter-spacing: 0.14em; text-transform: uppercase; }
+html[data-theme="lime"] .hud {
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+html[data-theme="lime"] .mark { letter-spacing: 0.28em; }

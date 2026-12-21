@@ -41,7 +41,7 @@ pub async fn chat(
         ),
         AiMode::Cloud => {
             if settings.cloud_api_key.trim().is_empty() {
-                return Err("请先在设置中填写云端 API Key。".into());
+                return Err("err.needCloudKey".into());
             }
             (
                 settings.cloud_base_url.trim_end_matches('/').to_string(),
@@ -53,7 +53,7 @@ pub async fn chat(
 
     let mut messages = vec![json!({
         "role": "system",
-        "content": system_prompt(allow_telemetry, snapshot)
+        "content": system_prompt(allow_telemetry, snapshot, &settings.ui_language)
     })];
     for item in history {
         messages.push(json!({"role": item.role, "content": item.content}));
@@ -81,31 +81,30 @@ pub async fn chat(
         if let Some(key) = &key {
             req = req.bearer_auth(key);
         }
-        let response = req.send().await.map_err(|e| {
-            format!(
-                "无法连接到 AI 服务。本地模式请先启动兼容接口（默认 http://127.0.0.1:11434），云端模式请检查地址和网络。原始错误: {e}"
-            )
-        })?;
+        let response = req
+            .send()
+            .await
+            .map_err(|e| format!("err.aiConnect|{e}"))?;
         let status = response.status();
         let payload: Value = response
             .json()
             .await
-            .map_err(|e| format!("AI 响应无法解析: {e}"))?;
+            .map_err(|e| format!("err.aiParse|{e}"))?;
         if !status.is_success() {
-            return Err(format!("AI 服务返回 {status}: {payload}"));
+            return Err(format!("err.aiStatus|{status}|{payload}"));
         }
 
         let choice = payload["choices"]
             .get(0)
             .cloned()
-            .ok_or_else(|| "AI 没有返回内容。".to_string())?;
+            .ok_or_else(|| "err.aiEmpty".to_string())?;
         let message = choice["message"].clone();
         let tool_calls = message["tool_calls"].as_array().cloned().unwrap_or_default();
         if tool_calls.is_empty() {
             let reply = message["content"].as_str().unwrap_or("").trim().to_string();
             return Ok(ChatResult {
                 reply: if reply.is_empty() {
-                    "我这边没有得到可用回复。".into()
+                    "err.aiNoReply".into()
                 } else {
                     reply
                 },
@@ -119,7 +118,7 @@ pub async fn chat(
             let name = call["function"]["name"].as_str().unwrap_or("");
             let args: Value = serde_json::from_str(call["function"]["arguments"].as_str().unwrap_or("{}"))
                 .unwrap_or(json!({}));
-            let result = run_tool(name, &args, snapshot, allow_telemetry, &mut pending);
+            let result = run_tool(name, &args, snapshot, allow_telemetry, &settings.ui_language, &mut pending);
             messages.push(json!({
                 "role": "tool",
                 "tool_call_id": id,
@@ -129,23 +128,35 @@ pub async fn chat(
     }
 
     Ok(ChatResult {
-        reply: "这次工具调用次数过多，请换一种问法。".into(),
+        reply: "err.aiTools".into(),
         pending_action: pending,
     })
 }
 
-fn system_prompt(allow_telemetry: bool, snapshot: &Snapshot) -> String {
+fn system_prompt(allow_telemetry: bool, snapshot: &Snapshot, lang: &str) -> String {
+    let language = match lang {
+        "zh-TW" => "Traditional Chinese",
+        "zh-CN" => "Simplified Chinese",
+        "de" => "German",
+        "ko" => "Korean",
+        "ja" => "Japanese",
+        "ru" => "Russian",
+        _ => "English",
+    };
     let telemetry = if allow_telemetry {
-        format!("当前遥测摘要：\n{}", compact_summary(snapshot))
+        format!(
+            "Current telemetry summary:\n{}",
+            compact_summary(snapshot, lang)
+        )
     } else {
-        "玩家尚未允许把遥测发送给云端 AI。不要猜测实时数据，可请玩家改用本地模型或打开共享开关。".into()
+        "The player has not allowed telemetry to be sent to cloud AI. Do not guess live data. Suggest a local model or turning on sharing.".into()
     };
     format!(
-        "你是 SCT（StarCitizenTools）的座舱助手。用简体中文简洁回答。\
-SCT 是非官方工具，与 RSI/CIG 无关。\
-你可以解释当前状态、合同、舰船读数，并协助简单事务。\
-禁止自动化游玩。任何游戏动作都必须由玩家明确确认后才能执行。\
-如果玩家要求执行动作，调用 propose_game_action，不要声称已经执行。\
+        "You are the cockpit assistant of SCT (StarCitizenTools). Reply briefly in {language}. \
+SCT is unofficial and not affiliated with RSI/CIG. \
+You may explain current status, contracts, and ship readings. \
+Do not automate gameplay. Any game action must be explicitly confirmed by the player. \
+If the player asks to perform an action, call propose_game_action and do not claim it already happened. \
 {telemetry}"
     )
 }
@@ -200,6 +211,7 @@ fn run_tool(
     args: &Value,
     snapshot: &Snapshot,
     allow_telemetry: bool,
+    lang: &str,
     pending: &mut Option<PendingAction>,
 ) -> String {
     match name {
@@ -212,7 +224,7 @@ fn run_tool(
         .to_string(),
         "get_telemetry_snapshot" => {
             if allow_telemetry {
-                compact_summary(snapshot)
+                compact_summary(snapshot, lang)
             } else {
                 "玩家未允许向云端共享遥测。".into()
             }

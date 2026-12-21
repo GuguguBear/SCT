@@ -7,10 +7,26 @@ use std::{
     fs,
     io::Cursor,
     process::Command,
-    sync::Mutex,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex,
+    },
     thread,
     time::Duration,
 };
+
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+fn hidden_powershell() -> Command {
+    let mut command = Command::new("powershell");
+    command.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden"]);
+    #[cfg(windows)]
+    command.creation_flags(CREATE_NO_WINDOW);
+    command
+}
 
 #[derive(Clone, Debug, Serialize)]
 pub struct VoiceInfo {
@@ -36,6 +52,25 @@ pub struct VoiceTune {
 
 static SPEAK_LOCK: Mutex<()> = Mutex::new(());
 static CATALOG: CatalogMutex<Option<Vec<CatalogVoice>>> = CatalogMutex::new(None);
+static SPEAK_TOKEN: AtomicU64 = AtomicU64::new(1);
+static ACTIVE_SINK: Mutex<Option<Arc<rodio::Sink>>> = Mutex::new(None);
+
+pub fn token() -> u64 {
+    SPEAK_TOKEN.load(Ordering::SeqCst)
+}
+
+pub fn halt() {
+    SPEAK_TOKEN.fetch_add(1, Ordering::SeqCst);
+    if let Ok(mut active) = ACTIVE_SINK.lock() {
+        if let Some(sink) = active.take() {
+            sink.stop();
+        }
+    }
+}
+
+fn cancelled(token: u64) -> bool {
+    SPEAK_TOKEN.load(Ordering::SeqCst) != token
+}
 
 pub async fn list_voices() -> Vec<VoiceInfo> {
     let catalog = match crate::neural_tts::fetch_catalog().await {
@@ -81,18 +116,33 @@ pub fn default_en_voice() -> String {
 }
 
 pub fn speak(text: &str, voice_id: &str, tune: &VoiceTune, tone: SpeakTone) -> Result<(), String> {
-    if text.trim().is_empty() {
+    speak_token(text, voice_id, tune, tone, token())
+}
+
+pub fn speak_token(
+    text: &str,
+    voice_id: &str,
+    tune: &VoiceTune,
+    tone: SpeakTone,
+    token: u64,
+) -> Result<(), String> {
+    if text.trim().is_empty() || cancelled(token) {
         return Ok(());
     }
     let _guard = SPEAK_LOCK.lock().map_err(|e| e.to_string())?;
+    if cancelled(token) {
+        return Ok(());
+    }
     let (samples, sample_rate) = render(text, voice_id, tune, tone)?;
-    play_samples(samples, sample_rate, tune.volume)
+    if cancelled(token) {
+        return Ok(());
+    }
+    play_samples(samples, sample_rate, tune.volume, token)
 }
 
 fn list_onecore() -> Vec<VoiceInfo> {
-    let output = Command::new("powershell")
+    let output = hidden_powershell()
         .args([
-            "-NoProfile",
             "-Command",
             "Add-Type -AssemblyName System.Runtime.WindowsRuntime; $null = [Windows.Media.SpeechSynthesis.SpeechSynthesizer,Windows.Media.SpeechSynthesis,ContentType=WindowsRuntime]; [Windows.Media.SpeechSynthesis.SpeechSynthesizer]::AllVoices | ForEach-Object { $_.Id + '|' + $_.DisplayName + '|' + $_.Language + '|' + $_.Gender }",
         ])
@@ -124,9 +174,8 @@ fn list_onecore() -> Vec<VoiceInfo> {
 }
 
 fn list_desktop() -> Vec<VoiceInfo> {
-    let output = Command::new("powershell")
+    let output = hidden_powershell()
         .args([
-            "-NoProfile",
             "-Command",
             "Add-Type -AssemblyName System.Speech; (New-Object System.Speech.Synthesis.SpeechSynthesizer).GetInstalledVoices() | ForEach-Object { $_.VoiceInfo.Name + '|' + $_.VoiceInfo.Culture + '|' + $_.VoiceInfo.Gender }",
         ])
@@ -302,8 +351,8 @@ $reader.ReadBytes($bytes)
         text = escape_ps(text),
         path = escape_ps(&path.to_string_lossy()),
     );
-    let status = Command::new("powershell")
-        .args(["-NoProfile", "-Command", &script])
+    let status = hidden_powershell()
+        .args(["-Command", &script])
         .status()
         .map_err(|e| e.to_string())?;
     if !status.success() {
@@ -326,8 +375,8 @@ fn synthesize_desktop(text: &str, voice_name: &str, rate: f32, volume: f32) -> R
         path = escape_ps(&path.to_string_lossy()),
         text = escape_ps(text),
     );
-    let status = Command::new("powershell")
-        .args(["-NoProfile", "-Command", &script])
+    let status = hidden_powershell()
+        .args(["-Command", &script])
         .status()
         .map_err(|e| e.to_string())?;
     if !status.success() {
@@ -338,16 +387,32 @@ fn synthesize_desktop(text: &str, voice_name: &str, rate: f32, volume: f32) -> R
     Ok(bytes)
 }
 
-fn play_samples(mut samples: Vec<f32>, sample_rate: u32, volume: f32) -> Result<(), String> {
+fn play_samples(mut samples: Vec<f32>, sample_rate: u32, volume: f32, token: u64) -> Result<(), String> {
     let volume = volume.clamp(0.0, 1.0);
     for sample in samples.iter_mut() {
         *sample *= volume;
     }
     let (_stream, handle) = rodio::OutputStream::try_default().map_err(|e| e.to_string())?;
-    let sink = rodio::Sink::try_new(&handle).map_err(|e| e.to_string())?;
+    let sink = Arc::new(rodio::Sink::try_new(&handle).map_err(|e| e.to_string())?);
     sink.append(rodio::buffer::SamplesBuffer::new(1, sample_rate, samples));
-    sink.sleep_until_end();
-    thread::sleep(Duration::from_millis(40));
+    if let Ok(mut active) = ACTIVE_SINK.lock() {
+        *active = Some(sink.clone());
+    }
+    while !sink.empty() {
+        if cancelled(token) {
+            sink.stop();
+            break;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    if let Ok(mut active) = ACTIVE_SINK.lock() {
+        if active.as_ref().is_some_and(|current| Arc::ptr_eq(current, &sink)) {
+            *active = None;
+        }
+    }
+    if !cancelled(token) {
+        thread::sleep(Duration::from_millis(40));
+    }
     Ok(())
 }
 

@@ -1,10 +1,34 @@
 # SCT (StarCitizenTools)
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [Deutsch](README.de.md) · [한국어](README.ko.md) · **日本語**
+[English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [Deutsch](README.de.md) · [한국어](README.ko.md) · **日本語** · [Русский](README.ru.md)
 
 SCT は、Roberts Space Industries が公開している Star Citizen SDK / Telemetry API を基にした Star Citizen 向けの非公式コンパニオンです。リアルタイムのテレメトリ表示、ゲーム内オーバーレイ、プレイヤー自身が実行する現在許可された公式操作、ローカルまたはクラウドの AI 音声アシスタント、同じローカルネットワーク上のタブレット操作を提供します。
 
 This project is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games.
+
+公式サイト: https://starcitizentools.app
+予備サイト: https://sct.cltbbs.com
+使い方: https://starcitizentools.app/ja/guide
+
+## 制作: GuguguBear
+
+SCT（StarCitizenTools）は **GuguguBear** が制作しています。
+
+- QQグループ: `1137174074`
+- Discord: https://discord.com/invite/nK3shTrhx4
+- このプロジェクトについて: https://starcitizentools.app/ja/about
+
+要望、機能の提案、意見を歓迎します。
+
+## 関連サイト
+
+これらのサイトは SCT とは別に運営されています。
+
+- Cheras Liberation Pirate Group: https://spacexmod.com
+- CODE ZERO: https://cz.cltbbs.com
+- StarIndex: https://sci.cltbbs.com
+- SC LMW: https://sclmw.cltbbs.com
+- Star Citizen 掲示板: https://cltbbs.com/b/starcitizen
 
 ## プロジェクト声明
 
@@ -16,6 +40,7 @@ This project is unofficial and independent. It is neither endorsed nor supported
 - ゲームが現在一覧に出し、公式インターフェースが許可している操作だけを実行します。インターフェースが提供しない機能を作り出したり回避したりしません。
 - ツール、文書、すべての機能は無料のままです。料金、広告、スポンサー制限、有料セット、強制購入はありません。
 - 独自の名称 SCT / StarCitizenTools を使います。RSI、CIG、Star Citizen のロゴ、公式アート、公式名称を本プロジェクトのブランドには使いません。
+- 「について」ページには、RSI ファンキットの公式 Star Citizen Made By The Community マークと、非公式であることの説明、必要な商標表示を置きます。このマークは SCT のブランドではありません。
 - 二次開発や公開フォークは、非公式かつ独立であることの表示と、同じ無料・プレイヤー操作の要件を維持する必要があります。フォークは新しい名前を使い、Star Citizen SDK や Telemetry Viewer をフォーク名にしないでください。
 - このリポジトリに含まれる Star Citizen SDK 資料は、引き続き `vendor/starcitizen-sdk/LICENSE` の対象です。SDK 資料の受領者は RSI から該当ライセンスを直接受け取ります。本プロジェクトは、それらの RSI 資料に矛盾する制限を追加しません。
 
@@ -31,6 +56,7 @@ Star Citizen、Squadron 42、Roberts Space Industries、Cloud Imperium Games お
 - 音声入力と返答の読み上げ
 - ゲームがないときのデモモード
 - プレイヤーが有効にした後、同じローカルネットワーク上のタブレットやスマートフォンがペアリングコードでテレメトリを見て、現在使える操作を実行できる
+- スマホとタブレット向けの Android APK は近日公開です。公開ダウンロードの前は、PC に表示されたアドレスをブラウザで開けます
 
 本プロジェクトは、公式インターフェースが提供しない情報、たとえば付近のプレイヤー一覧、他プレイヤーのロック状態、公開されていない戦闘操作を提供できません。Telemetry API はゲームのバージョンによって変わることがあります。
 
@@ -63,9 +89,9 @@ Star Citizen、Squadron 42、Roberts Space Industries、Cloud Imperium Games お
 
 インストール済みクライアントが更新を受け取り続けられるよう、この更新チャンネルは公開のままです。非公開リポジトリのパッケージは、サインインしていないクライアントからは直接ダウンロードできません。
 
-タブレット APK には、現時点で独自の自動更新はありません。タブレット画面はコンピューター上の SCT がローカルネットワーク経由で提供します。デスクトップアプリを更新した後、タブレット画面を開き直すと新しい画面が表示されます。APK 本体は新しいバージョンを入れ直す必要があります。
+スマホとタブレット向けの Android APK は近日公開です。公開ダウンロードの前は、スマホやタブレットのブラウザで PC に表示されたアドレスを開いてペアリングできます。APK には、現時点で独自の自動更新はありません。画面はコンピューター上の SCT がローカルネットワーク経由で提供します。デスクトップアプリを更新した後、画面を開き直すと新しい画面が表示されます。APK 本体は新しいバージョンを入れ直す必要があります。
 
-新しいバージョンを公開するときは、`package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` のバージョンを上げてから、次を実行します。
+新しいバージョンを公開するときは、次のコマンドを実行します。スクリプトが先にバージョンを上げます。上げないと、インストール済みの旧プログラムは更新されません。
 
 ```powershell
 .\publish-update.ps1 -Notes "更新内容"
@@ -80,7 +106,7 @@ npm install
 npm run tauri dev
 ```
 
-デスクトップアプリとタブレット APK のビルド:
+デスクトップアプリとタブレット APK をビルドします。完成したパッケージは `release\` にまとまります:
 
 ```powershell
 .\build.ps1

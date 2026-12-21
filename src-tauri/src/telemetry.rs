@@ -38,10 +38,16 @@ pub async fn start_demo(app: AppHandle) -> Result<(), String> {
 
 pub async fn disconnect(app: AppHandle) -> Result<(), String> {
     stop_session(&app).await;
+    crate::voice::halt();
     let state = app.state::<AppState>();
     state.arrivals.lock().reset();
     state.watch.lock().reset();
+    state.thresholds.lock().reset();
+    state.diets.lock().reset();
+    state.fuel.lock().reset();
+    state.boards.lock().reset();
     let _ = crate::apply_threat_window(&app, false).await;
+    let _ = crate::apply_diet_window(&app, false).await;
     *state.snapshot.lock().await = Snapshot {
         status: "disconnected".into(),
         ..Snapshot::default()
@@ -60,6 +66,11 @@ async fn start_session(
         let state = app.state::<AppState>();
         state.arrivals.lock().reset();
         state.watch.lock().reset();
+        state.boards.lock().reset();
+        state.flight.lock().reset();
+        state.thresholds.lock().reset();
+        state.diets.lock().reset();
+        state.fuel.lock().reset();
     }
     let parsed = Passphrase::parse(&passphrase).map_err(|e| e.to_string())?;
     let (senders, receivers) = stream::channels();
@@ -86,6 +97,12 @@ async fn start_session(
     Ok(())
 }
 
+async fn release_failed_session(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let _ = state.session.lock().await.take();
+    *state.link.lock().await = None;
+}
+
 async fn stop_session(app: &AppHandle) {
     let state = app.state::<AppState>();
     if let Some(session) = state.session.lock().await.take() {
@@ -106,18 +123,20 @@ async fn pump(app: AppHandle, receivers: stream::Receivers) {
         if state.session.lock().await.is_none() {
             break;
         }
+        let speech_token = crate::voice::token();
 
         let link = receivers.channel.borrow().clone();
         *state.link.lock().await = link;
 
         let status = receivers.status.borrow().clone();
+        let previous_error = state.snapshot.lock().await.last_error.clone();
         let (status_text, last_error) = match status {
             ConnectionStatus::Disconnected { last_error } => ("disconnected".to_string(), last_error),
-            ConnectionStatus::Connecting => ("connecting".to_string(), None),
+            ConnectionStatus::Connecting => ("connecting".to_string(), previous_error),
             ConnectionStatus::Connected => ("connected".to_string(), None),
             ConnectionStatus::Unauthenticated => (
                 "unauthenticated".to_string(),
-                Some("口令错误。请从游戏 Options > Comms, FOIP, VR & Head Tracking 重新复制。".into()),
+                Some("err.passphrase".into()),
             ),
             ConnectionStatus::Stale => ("stale".to_string(), None),
         };
@@ -157,7 +176,7 @@ async fn pump(app: AppHandle, receivers: stream::Receivers) {
             Some(sc_telemetry_client::LifeEvent::Died)
         );
 
-        let snapshot = if let Some(frame) = receivers.frames.borrow().as_ref() {
+        let mut snapshot = if let Some(frame) = receivers.frames.borrow().as_ref() {
             from_frame(frame, &status_text, last_error, demo, dead, contract, actions)
         } else {
             Snapshot {
@@ -170,6 +189,7 @@ async fn pump(app: AppHandle, receivers: stream::Receivers) {
                 ..Snapshot::default()
             }
         };
+        state.fuel.lock().apply(&mut snapshot);
 
         *state.snapshot.lock().await = snapshot.clone();
         let _ = app.emit("telemetry", snapshot.clone());
@@ -187,25 +207,67 @@ async fn pump(app: AppHandle, receivers: stream::Receivers) {
             }
         }
 
-        let (threat_edges, state_lines, active_threats) = {
+        let boarded = state.boards.lock().observe(&snapshot);
+        if let Some(alert) = boarded {
+            if settings.board_alert_enabled {
+                let _ = crate::show_board(&app, alert).await;
+            } else if settings.voice_enabled
+                && settings.board_voice_enabled
+                && state.session.lock().await.is_some()
+            {
+                let speak_settings = settings.clone();
+                let speech_token = crate::voice::token();
+                tauri::async_runtime::spawn(async move {
+                    let _ = crate::speak_bilingual_token(
+                        &speak_settings,
+                        &alert.voice_zh,
+                        &alert.voice_en,
+                        crate::voice_fx::SpeakTone::Confirm,
+                        speech_token,
+                    );
+                });
+            }
+        }
+
+        let (_threat_edges, mut state_lines, active_threats, door_alerts, threat_voice) = {
             let mut watch = state.watch.lock();
             let threat_edges = watch.observe_threats(&snapshot);
-            let state_lines = watch.observe_states(&snapshot);
-            (threat_edges, state_lines, crate::watch::active_threats(&snapshot))
+            let state_voice_enabled = settings.state_voice_enabled;
+            let state_voice_items = settings.state_voice_items.clone();
+            let state_lines = watch.observe_states(&snapshot, |id| {
+                state_voice_enabled && state_voice_items.iter().any(|item| item == id)
+            });
+            let door_alerts = watch.observe_doors(&snapshot);
+            let threat_voice = watch.take_threat_voice(&snapshot);
+            let active_threats = watch.visible_threats(&snapshot);
+            (threat_edges, state_lines, active_threats, door_alerts, threat_voice)
         };
+        if state_lines.len() > 2 {
+            state_lines.truncate(2);
+        }
+
+        if settings.door_alert_enabled && !door_alerts.is_empty() {
+            let _ = crate::show_door(&app, door_alerts).await;
+        }
 
         if settings.threat_alert_enabled {
             let _ = app.emit("threat-state", active_threats.clone());
             let _ = crate::apply_threat_window(&app, !active_threats.is_empty()).await;
-            if settings.threat_voice_enabled && !threat_edges.is_empty() {
+            if settings.voice_enabled
+                && settings.threat_voice_enabled
+                && !threat_voice.is_empty()
+                && state.session.lock().await.is_some()
+                && crate::voice::token() == speech_token
+            {
                 let speak_settings = settings.clone();
                 tauri::async_runtime::spawn_blocking(move || {
-                    for alert in threat_edges {
-                        let _ = crate::speak_bilingual_tone(
+                    for alert in threat_voice {
+                        let _ = crate::speak_bilingual_token(
                             &speak_settings,
                             &alert.voice_zh,
                             &alert.voice_en,
                             crate::voice_fx::SpeakTone::Urgent,
+                            speech_token,
                         );
                     }
                 });
@@ -214,16 +276,80 @@ async fn pump(app: AppHandle, receivers: stream::Receivers) {
             let _ = crate::apply_threat_window(&app, false).await;
         }
 
-        if settings.state_voice_enabled && !state_lines.is_empty() {
+        state.flight.lock().observe(&snapshot);
+        let threshold_alerts = state.thresholds.lock().observe(&snapshot, &settings);
+        if !threshold_alerts.is_empty() {
+            let _ = app.emit("threshold", threshold_alerts.clone());
+            if settings.voice_enabled
+                && settings.threshold_voice_enabled
+                && state.session.lock().await.is_some()
+                && crate::voice::token() == speech_token
+            {
+                let speak_settings = settings.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    for alert in threshold_alerts {
+                        let _ = crate::speak_bilingual_token(
+                            &speak_settings,
+                            &alert.zh,
+                            &alert.en,
+                            crate::voice_fx::SpeakTone::Urgent,
+                            speech_token,
+                        );
+                    }
+                });
+            }
+        }
+
+        let (diet_alerts, diet_voice) = state.diets.lock().observe(&snapshot, &settings);
+        let _ = app.emit("diet-state", diet_alerts.clone());
+        let _ = crate::apply_diet_window(&app, !diet_alerts.is_empty()).await;
+        if settings.voice_enabled
+            && settings.diet_voice_enabled
+            && !diet_voice.is_empty()
+            && state.session.lock().await.is_some()
+            && crate::voice::token() == speech_token
+        {
+            let speak_settings = settings.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                for alert in diet_voice {
+                    let tone = if alert.level == "notice" {
+                        crate::voice_fx::SpeakTone::Confirm
+                    } else {
+                        crate::voice_fx::SpeakTone::Urgent
+                    };
+                    let _ = crate::speak_bilingual_token(
+                        &speak_settings,
+                        &alert.voice_zh,
+                        &alert.voice_en,
+                        tone,
+                        speech_token,
+                    );
+                }
+            });
+        }
+
+        if settings.voice_enabled
+            && settings.state_voice_enabled
+            && !state_lines.is_empty()
+            && state.session.lock().await.is_some()
+            && crate::voice::token() == speech_token
+        {
             let speak_settings = settings.clone();
             tauri::async_runtime::spawn_blocking(move || {
                 for (zh, en) in state_lines {
-                    let _ = crate::speak_bilingual(&speak_settings, &zh, &en);
+                    let _ = crate::speak_bilingual_token(
+                        &speak_settings,
+                        &zh,
+                        &en,
+                        crate::voice_fx::SpeakTone::Confirm,
+                        speech_token,
+                    );
                 }
             });
         }
 
         if matches!(*receivers.status.borrow(), ConnectionStatus::Unauthenticated) {
+            release_failed_session(&app).await;
             break;
         }
         let _ = receivers.frames.has_changed();
@@ -237,11 +363,11 @@ pub async fn trigger_action(
 ) -> Result<String, String> {
     let state = app.state::<AppState>();
     if state.session.lock().await.is_none() {
-        return Err("尚未连接到游戏。".into());
+        return Err("err.notConnected".into());
     }
     let link = state.link.lock().await.clone();
     let Some(link) = link else {
-        return Err("游戏连接尚未就绪。".into());
+        return Err("err.linkPending".into());
     };
 
     let allowed = state
@@ -252,7 +378,7 @@ pub async fn trigger_action(
         .iter()
         .any(|a| a.action_name == action_name);
     if !allowed {
-        return Err("该动作当前不可用。".into());
+        return Err("err.actionUnavailable".into());
     }
 
     let status = sc_telemetry_client::trigger_game_action(&link, &action_name, hold_ms)
@@ -263,13 +389,13 @@ pub async fn trigger_action(
 
 fn status_label(status: TriggerGameActionStatus) -> &'static str {
     match status {
-        TriggerGameActionStatus::Ok => "已触发",
-        TriggerGameActionStatus::UnknownAction => "未知动作",
-        TriggerGameActionStatus::MapInactive => "当前情境不可用",
-        TriggerGameActionStatus::RateLimited => "触发过快",
-        TriggerGameActionStatus::Failed => "触发失败",
-        TriggerGameActionStatus::HoldNotAllowed => "该动作不能按住",
-        TriggerGameActionStatus::Filtered => "游戏暂时阻止了该动作",
-        TriggerGameActionStatus::Unspecified => "未知结果",
+        TriggerGameActionStatus::Ok => "action.ok",
+        TriggerGameActionStatus::UnknownAction => "action.unknown",
+        TriggerGameActionStatus::MapInactive => "action.inactive",
+        TriggerGameActionStatus::RateLimited => "action.rate",
+        TriggerGameActionStatus::Failed => "action.failed",
+        TriggerGameActionStatus::HoldNotAllowed => "action.holdDenied",
+        TriggerGameActionStatus::Filtered => "action.filtered",
+        TriggerGameActionStatus::Unspecified => "action.unspecified",
     }
 }

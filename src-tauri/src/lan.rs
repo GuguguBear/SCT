@@ -1,7 +1,7 @@
 use crate::telemetry;
 use axum::{
-    extract::State,
-    http::{HeaderMap, StatusCode},
+    extract::{ConnectInfo, State},
+    http::{header, HeaderMap, StatusCode},
     response::{Html, IntoResponse},
     routing::{get, post},
     Json, Router,
@@ -9,16 +9,27 @@ use axum::{
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::HashMap,
     net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket},
+    time::{Duration, Instant},
 };
 use tauri::{AppHandle, Manager};
 use tokio::sync::oneshot;
-use tower_http::cors::{Any, CorsLayer};
 
 const TABLET_HTML: &str = include_str!("../lan-ui/tablet.html");
+const MAX_TOKENS: usize = 8;
+const MAX_PIN_FAILS: u8 = 5;
+const PIN_LOCK: Duration = Duration::from_secs(30);
 
 static TOKENS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static SERVER: Mutex<Option<oneshot::Sender<()>>> = Mutex::new(None);
+static PIN_GATES: Mutex<Option<HashMap<IpAddr, PinGate>>> = Mutex::new(None);
+
+#[derive(Clone, Copy)]
+struct PinGate {
+    fails: u8,
+    locked_until: Option<Instant>,
+}
 
 #[derive(Clone)]
 struct LanState {
@@ -92,22 +103,19 @@ fn stop_server() {
         let _ = stop.send(());
     }
     TOKENS.lock().clear();
+    *PIN_GATES.lock() = None;
 }
 
 async fn start_server(app: AppHandle, port: u16) -> Result<(), String> {
     let state = LanState { app };
-    let cors = CorsLayer::new()
-        .allow_origin(Any)
-        .allow_methods(Any)
-        .allow_headers(Any);
     let router = Router::new()
         .route("/", get(tablet_page))
         .route("/tablet", get(tablet_page))
         .route("/api/health", get(health))
+        .route("/api/version", get(version))
         .route("/api/pair", post(pair))
         .route("/api/snapshot", get(snapshot))
         .route("/api/action", post(action))
-        .layer(cors)
         .with_state(state);
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
     let mut listener = None;
@@ -124,11 +132,11 @@ async fn start_server(app: AppHandle, port: u16) -> Result<(), String> {
             }
         }
     }
-    let listener = listener.ok_or_else(|| format!("局域网端口 {port} 无法监听: {last_err}"))?;
+    let listener = listener.ok_or_else(|| format!("err.lanBind|{port}|{last_err}"))?;
     let (tx, rx) = oneshot::channel();
     *SERVER.lock() = Some(tx);
     tokio::spawn(async move {
-        let _ = axum::serve(listener, router)
+        let _ = axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())
             .with_graceful_shutdown(async move {
                 let _ = rx.await;
             })
@@ -141,35 +149,142 @@ async fn tablet_page() -> Html<&'static str> {
     Html(TABLET_HTML)
 }
 
-async fn health() -> Json<serde_json::Value> {
-    Json(serde_json::json!({ "ok": true, "name": "SCT" }))
+async fn health(State(state): State<LanState>, headers: HeaderMap) -> impl IntoResponse {
+    if !origin_allowed(&headers) {
+        return foreign_origin();
+    }
+    let theme = {
+        let app_state = state.app.state::<crate::AppState>();
+        let settings = app_state.settings.lock().await;
+        settings.ui_theme.clone()
+    };
+    Json(serde_json::json!({ "ok": true, "name": "SCT", "ui_theme": theme })).into_response()
 }
 
-async fn pair(State(state): State<LanState>, Json(body): Json<PairRequest>) -> impl IntoResponse {
+async fn version(headers: HeaderMap) -> impl IntoResponse {
+    if !origin_allowed(&headers) {
+        return foreign_origin();
+    }
+    Json(serde_json::json!({ "name": "SCT", "version": env!("CARGO_PKG_VERSION") })).into_response()
+}
+
+fn pin_gates() -> parking_lot::MutexGuard<'static, Option<HashMap<IpAddr, PinGate>>> {
+    PIN_GATES.lock()
+}
+
+fn pin_locked(ip: IpAddr) -> bool {
+    let mut gates = pin_gates();
+    let map = gates.get_or_insert_with(HashMap::new);
+    let Some(gate) = map.get_mut(&ip) else {
+        return false;
+    };
+    match gate.locked_until {
+        Some(deadline) if Instant::now() < deadline => true,
+        Some(_) => {
+            gate.locked_until = None;
+            gate.fails = 0;
+            false
+        }
+        None => false,
+    }
+}
+
+fn note_pin_failure(ip: IpAddr) {
+    let mut gates = pin_gates();
+    let map = gates.get_or_insert_with(HashMap::new);
+    let gate = map.entry(ip).or_insert(PinGate {
+        fails: 0,
+        locked_until: None,
+    });
+    gate.fails = gate.fails.saturating_add(1);
+    if gate.fails >= MAX_PIN_FAILS {
+        gate.locked_until = Some(Instant::now() + PIN_LOCK);
+        gate.fails = 0;
+    }
+}
+
+fn clear_pin_failures(ip: IpAddr) {
+    let mut gates = pin_gates();
+    if let Some(map) = gates.as_mut() {
+        map.remove(&ip);
+    }
+}
+
+fn origin_allowed(headers: &HeaderMap) -> bool {
+    let Some(origin) = headers.get(header::ORIGIN).and_then(|value| value.to_str().ok()) else {
+        return true;
+    };
+    let Some(host) = headers.get(header::HOST).and_then(|value| value.to_str().ok()) else {
+        return false;
+    };
+    origin == format!("http://{host}") || origin == format!("https://{host}")
+}
+
+fn foreign_origin() -> axum::response::Response {
+    (
+        StatusCode::FORBIDDEN,
+        Json(serde_json::json!({ "error": "err.lanAuth" })),
+    )
+        .into_response()
+}
+
+async fn pair(
+    State(state): State<LanState>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Json(body): Json<PairRequest>,
+) -> impl IntoResponse {
+    if !origin_allowed(&headers) {
+        return foreign_origin();
+    }
+    let ip = addr.ip();
+    if pin_locked(ip) {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(serde_json::json!({ "error": "err.lanLocked" })),
+        )
+            .into_response();
+    }
     let pin = {
         let app_state = state.app.state::<crate::AppState>();
         let settings = app_state.settings.lock().await;
         settings.lan_pin.clone()
     };
     if body.pin.trim() != pin {
+        note_pin_failure(ip);
+        let error = if pin_locked(ip) { "err.lanLocked" } else { "err.lanPin" };
         return (
             StatusCode::UNAUTHORIZED,
-            Json(serde_json::json!({ "error": "配对码不正确" })),
+            Json(serde_json::json!({ "error": error })),
         )
             .into_response();
     }
+    clear_pin_failures(ip);
     let token = uuid::Uuid::new_v4().to_string();
-    TOKENS.lock().push(token.clone());
+    let mut tokens = TOKENS.lock();
+    tokens.push(token.clone());
+    if tokens.len() > MAX_TOKENS {
+        let extra = tokens.len() - MAX_TOKENS;
+        tokens.drain(0..extra);
+    }
     Json(PairResponse { token }).into_response()
 }
 
 async fn snapshot(State(state): State<LanState>, headers: HeaderMap) -> impl IntoResponse {
+    if !origin_allowed(&headers) {
+        return foreign_origin();
+    }
     if !authorized(&headers) {
         return unauthorized();
     }
     let app_state = state.app.state::<crate::AppState>();
     let snapshot = app_state.snapshot.lock().await.clone();
-    Json(snapshot).into_response()
+    let theme = app_state.settings.lock().await.ui_theme.clone();
+    let mut value = serde_json::to_value(snapshot).unwrap_or_else(|_| serde_json::json!({}));
+    if let Some(object) = value.as_object_mut() {
+        object.insert("ui_theme".into(), serde_json::Value::String(theme));
+    }
+    Json(value).into_response()
 }
 
 async fn action(
@@ -177,6 +292,9 @@ async fn action(
     headers: HeaderMap,
     Json(body): Json<ActionRequest>,
 ) -> impl IntoResponse {
+    if !origin_allowed(&headers) {
+        return foreign_origin();
+    }
     if !authorized(&headers) {
         return unauthorized();
     }
@@ -201,7 +319,7 @@ fn authorized(headers: &HeaderMap) -> bool {
 fn unauthorized() -> axum::response::Response {
     (
         StatusCode::UNAUTHORIZED,
-        Json(serde_json::json!({ "error": "请先用配对码连接" })),
+        Json(serde_json::json!({ "error": "err.lanAuth" })),
     )
         .into_response()
 }

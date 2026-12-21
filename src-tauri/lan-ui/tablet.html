@@ -1,120 +1,325 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en" data-theme="bridge">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>SCT 舰桥平板</title>
+    <title>SCT Tablet</title>
     <style>
       :root {
         color-scheme: dark;
         --bg: #04070a;
         --panel: #0a1218;
+        --panel-2: #0e1820;
+        --inset: #060a0e;
         --line: #1b3644;
+        --line-strong: #2f6d80;
         --text: #d6eef5;
         --muted: #7d97a4;
         --accent: #3fd4ef;
         --amber: #f0b430;
         --good: #2dffb4;
         --bad: #ff5a68;
-        font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+        --value: #eefbff;
+        --titlebar: linear-gradient(180deg, #0b141b, #070d12);
+        --btn: #10202a;
+        --btn-primary: #0d3a48;
+        --radius: 0px;
+        --safe-top: env(safe-area-inset-top, 0px);
+        --safe-bottom: env(safe-area-inset-bottom, 0px);
+        font-family: Bahnschrift, "Segoe UI", "Microsoft YaHei", sans-serif;
         font-size: 16px;
       }
       * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
       html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); }
-      button, input { font: inherit; font-size: 16px; }
-      .wrap { min-height: 100dvh; display: grid; grid-template-rows: auto 1fr; }
-      header {
-        display: flex; justify-content: space-between; gap: 12px; align-items: center;
-        padding: 12px 14px; border-bottom: 1px solid var(--line); background: #071016;
+      button, input, select { font: inherit; font-size: 16px; }
+      .shell {
+        min-height: 100dvh;
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        padding: var(--safe-top) 0 var(--safe-bottom);
+        background:
+          linear-gradient(180deg, rgba(63, 212, 239, 0.06), transparent 120px),
+          repeating-linear-gradient(90deg, transparent 0 31px, rgba(63, 212, 239, 0.03) 31px 32px),
+          repeating-linear-gradient(0deg, transparent 0 31px, rgba(63, 212, 239, 0.025) 31px 32px),
+          var(--bg);
       }
-      header strong { letter-spacing: 0.12em; color: var(--accent); }
-      .muted { color: var(--muted); font-size: 13px; }
-      .connect, .deck { padding: 14px; }
-      .connect { max-width: 520px; margin: 8vh auto 0; display: grid; gap: 10px; }
-      label { display: grid; gap: 6px; color: var(--muted); font-size: 13px; }
+      header.top {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        gap: 12px;
+        align-items: center;
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--line);
+        background: var(--titlebar);
+      }
+      .brand { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+      .brand strong { letter-spacing: 0.18em; color: var(--accent); font-size: 20px; }
+      .brand span { color: var(--muted); letter-spacing: 0.16em; font-size: 12px; }
+      .top-meta { min-width: 0; display: grid; gap: 4px; }
+      .pill {
+        display: inline-flex; align-items: center; gap: 8px;
+        width: fit-content; max-width: 100%;
+        padding: 4px 10px; border: 1px solid var(--line);
+        color: var(--muted); letter-spacing: 0.08em; font-size: 13px;
+      }
+      .pill::before {
+        content: ""; width: 8px; height: 8px; border-radius: 50%;
+        background: currentColor; box-shadow: 0 0 8px currentColor;
+      }
+      .pill.ok { color: var(--good); border-color: #1d6a52; background: rgba(45, 255, 180, 0.06); }
+      .pill.bad { color: var(--bad); border-color: #7a2a34; background: rgba(255, 90, 104, 0.08); }
+      .ship {
+        color: var(--text); font-size: 13px; white-space: nowrap;
+        overflow: hidden; text-overflow: ellipsis;
+      }
+      select {
+        min-height: 44px; min-width: 132px; padding: 8px 32px 8px 12px;
+        color: var(--text); background-color: var(--inset);
+        border: 1px solid var(--line); border-radius: var(--radius);
+        appearance: none;
+        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1.5 L6 6.5 L11 1.5' fill='none' stroke='%233fd4ef' stroke-width='1.6'/></svg>");
+        background-repeat: no-repeat; background-position: right 10px center;
+      }
+      main { min-height: 0; }
+      .pair {
+        min-height: calc(100dvh - 72px);
+        display: grid; place-items: center; padding: 24px 16px;
+      }
+      .pair-card {
+        width: min(520px, 100%);
+        padding: 22px 20px 20px;
+        display: grid; gap: 12px;
+      }
+      .pair-card h1 {
+        margin: 0; font-size: 22px; letter-spacing: 0.08em; color: var(--accent); font-weight: 600;
+      }
+      .muted { color: var(--muted); line-height: 1.5; }
+      label { display: grid; gap: 6px; color: var(--muted); font-size: 13px; letter-spacing: 0.06em; }
       input {
-        width: 100%; background: #060a0e; color: var(--text); border: 1px solid var(--line);
-        padding: 12px; min-height: 48px;
+        width: 100%; background: var(--inset); color: var(--text);
+        border: 1px solid var(--line); padding: 12px; min-height: 48px; border-radius: var(--radius);
       }
       button {
-        min-height: 48px; border: 1px solid var(--line); background: #10202a; color: var(--text);
-        padding: 10px 12px;
+        min-height: 48px; border: 1px solid var(--line); background: var(--btn); color: var(--text);
+        padding: 10px 14px; border-radius: var(--radius);
       }
-      button.primary { background: #0d3a48; border-color: #2a8aa0; color: var(--accent); }
-      .status { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
-      .gauge { background: var(--panel); border: 1px solid var(--line); padding: 10px; min-height: 72px; }
-      .gauge .k { color: var(--muted); font-size: 12px; letter-spacing: 0.08em; }
-      .gauge .v { margin-top: 6px; font-size: 20px; }
-      .group { margin: 14px 0 8px; color: var(--amber); letter-spacing: 0.12em; font-size: 13px; }
-      .actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 8px; }
-      .action { text-align: left; min-height: 76px; background: #0c161d; }
-      .action .name { display: block; }
-      .action .code { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
-      .action:active, .action.held { border-color: var(--accent); color: var(--accent); }
-      .banner { margin: 8px 0; padding: 10px; border: 1px solid #6a4e12; color: var(--amber); }
+      button.primary { background: var(--btn-primary); border-color: var(--line-strong); color: var(--accent); }
+      button.ghost { background: transparent; }
+      .panel {
+        background: linear-gradient(180deg, rgba(14, 24, 32, 0.96), rgba(8, 14, 19, 0.96));
+        border: 1px solid var(--line);
+        position: relative;
+      }
+      .panel::before, .panel::after {
+        content: ""; position: absolute; width: 10px; height: 10px; pointer-events: none;
+      }
+      .panel::before { top: -1px; left: -1px; border-top: 1px solid var(--accent); border-left: 1px solid var(--accent); }
+      .panel::after { right: -1px; bottom: -1px; border-right: 1px solid var(--accent); border-bottom: 1px solid var(--accent); }
+      .panel-h {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        padding: 10px 12px; border-bottom: 1px solid var(--line);
+        color: var(--accent); letter-spacing: 0.14em; font-size: 13px;
+      }
+      .deck {
+        display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+        gap: 12px; padding: 12px; height: calc(100dvh - 72px - var(--safe-top) - var(--safe-bottom));
+      }
+      .rail, .board { min-height: 0; display: flex; flex-direction: column; }
+      .rail-b, .board-b { padding: 12px; overflow: auto; }
+      .status { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .gauge {
+        background: var(--panel-2); border: 1px solid var(--line); padding: 8px 10px; min-height: 58px;
+      }
+      .gauge .k { color: var(--muted); font-size: 12px; letter-spacing: 0.12em; }
+      .gauge .v {
+        margin-top: 2px; font-size: 20px; line-height: 1.15; color: var(--value);
+        font-variant-numeric: tabular-nums;
+      }
+      .seg { display: grid; grid-template-columns: repeat(12, 1fr); gap: 2px; margin-top: 8px; height: 6px; }
+      .seg i { background: #13242e; }
+      .seg i.on { background: var(--accent); }
+      .seg.low i.on { background: var(--amber); }
+      .seg.crit i.on { background: var(--bad); }
+      .chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+      .chip {
+        border: 1px solid var(--line); background: var(--inset); padding: 10px;
+        display: grid; gap: 4px;
+      }
+      .chip .k { color: var(--muted); font-size: 12px; letter-spacing: 0.1em; }
+      .chip .v { color: var(--text); }
+      .loc { margin: 12px 0 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+      .rail-actions { padding: 12px; border-top: 1px solid var(--line); }
+      .group { margin: 14px 0 8px; color: var(--amber); letter-spacing: 0.14em; font-size: 13px; }
+      .group:first-child { margin-top: 4px; }
+      .actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 8px; }
+      .action {
+        text-align: left; min-height: 84px; background: var(--panel-2);
+        display: grid; align-content: center; gap: 6px;
+      }
+      .action .name { display: block; font-size: 17px; }
+      .action .code { display: block; color: var(--muted); font-size: 12px; letter-spacing: 0.04em; }
+      .action:active, .action.held { border-color: var(--accent); color: var(--accent); background: #102833; }
+      .banner { margin: 10px 0 0; padding: 10px 12px; border: 1px solid #6a4e12; color: var(--amber); background: #1a1408; }
+      .empty {
+        min-height: 280px; display: grid; place-items: center; text-align: center; padding: 28px 16px;
+        border: 1px dashed var(--line); background: rgba(6, 10, 14, 0.55);
+      }
+      .empty-mark {
+        width: 72px; height: 72px; margin: 0 auto 14px; border: 1px solid var(--line-strong);
+        display: grid; place-items: center; color: var(--accent); letter-spacing: 0.16em; font-size: 13px;
+      }
+      .empty strong { display: block; font-size: 18px; margin-bottom: 8px; }
       .ok { color: var(--good); }
       .bad { color: var(--bad); }
-      @media (max-width: 720px) {
-        .status { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        .actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      @media (max-width: 900px) {
+        header.top { grid-template-columns: 1fr auto; }
+        .top-meta { grid-column: 1 / -1; }
+        .deck { grid-template-columns: 1fr; height: auto; }
+        .status, .chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       }
-      @media (min-width: 1100px) {
-        .deck { display: grid; grid-template-columns: 320px 1fr; gap: 14px; }
-        .status { grid-template-columns: 1fr 1fr; }
+      html[data-theme="day"] {
+        color-scheme: light;
+        --bg: #e7eef2; --panel: #ffffff; --panel-2: #f3f7f9; --inset: #eef3f6;
+        --line: #c5d3db; --line-strong: #7f9aa6; --text: #1b2c34; --muted: #5b727c;
+        --accent: #1d6d82; --amber: #9a6a10; --good: #1b8a62; --bad: #c43b48;
+        --value: #16323c; --titlebar: #f7fbfc; --btn: #f4f8fa; --btn-primary: #d7ebf0; --radius: 4px;
+        font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+      }
+      html[data-theme="day"] .shell { background: linear-gradient(180deg, #f7fbfc, #e7eef2 42%, #e3ebef); }
+      html[data-theme="day"] .panel { background: #ffffff; box-shadow: 0 1px 0 rgba(22, 50, 60, 0.04); }
+      html[data-theme="day"] .panel::before, html[data-theme="day"] .panel::after { display: none; }
+      html[data-theme="day"] .gauge, html[data-theme="day"] .action, html[data-theme="day"] .chip { background: #ffffff; }
+      html[data-theme="day"] .seg i { background: #d5e1e7; }
+      html[data-theme="day"] .banner { background: #fff6e4; border-color: #e0c48a; }
+      html[data-theme="day"] .empty { background: #f7fbfc; }
+      html[data-theme="day"] .action:active, html[data-theme="day"] .action.held { background: #e7f1f4; }
+      html[data-theme="night"] {
+        --bg: #0a1018; --panel: #121b26; --panel-2: #172230; --inset: #0c131c;
+        --line: #2a3b4c; --line-strong: #4d6780; --text: #d5e0e8; --muted: #8ea0ad;
+        --accent: #8aa4b8; --amber: #d2b06a; --good: #7dcaa8; --value: #e7eef3;
+        --titlebar: #101822; --btn: #16202b; --btn-primary: #243444;
+        font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+      }
+      html[data-theme="night"] .shell { background: #0a1018; }
+      html[data-theme="night"] .panel { background: #121b26; }
+      html[data-theme="night"] .panel::before, html[data-theme="night"] .panel::after { display: none; }
+      html[data-theme="industrial"] {
+        --bg: #161512; --panel: #24211c; --panel-2: #2c2822; --inset: #1a1814;
+        --line: #5a5144; --line-strong: #8a7a62; --text: #f0e6d4; --muted: #b5a78f;
+        --accent: #d4782a; --amber: #e0b000; --good: #9cbf6a; --bad: #e25b4a;
+        --value: #f6eedf; --titlebar: #211e19; --btn: #2a261f; --btn-primary: #4a3218;
+      }
+      html[data-theme="industrial"] .shell {
+        background:
+          linear-gradient(180deg, rgba(224, 176, 0, 0.08), transparent 70px),
+          repeating-linear-gradient(90deg, #161512 0 18px, #1a1814 18px 19px);
+      }
+      html[data-theme="industrial"] header.top { border-bottom: 3px solid #d4782a; }
+      html[data-theme="industrial"] .panel, html[data-theme="industrial"] button, html[data-theme="industrial"] .gauge {
+        border-width: 2px;
+      }
+      html[data-theme="dos"] {
+        --bg: #000000; --panel: #000000; --panel-2: #000000; --inset: #000000;
+        --line: #1f8a3a; --line-strong: #33ff66; --text: #c8ffd0; --muted: #7dcc8a;
+        --accent: #33ff66; --amber: #ffe066; --good: #33ff66; --bad: #ff6666;
+        --value: #d8ffd8; --titlebar: #000000; --btn: #000000; --btn-primary: #001a08;
+        font-family: "Lucida Console", Consolas, monospace;
+      }
+      html[data-theme="dos"] .shell { background: #000; }
+      html[data-theme="dos"] button, html[data-theme="dos"] input, html[data-theme="dos"] select,
+      html[data-theme="dos"] .gauge, html[data-theme="dos"] .action, html[data-theme="dos"] .chip,
+      html[data-theme="dos"] .panel { border-radius: 0; background: #000; }
+      html[data-theme="lime"] {
+        --bg: #050805; --panel: #0d140a; --panel-2: #121a0e; --inset: #080c07;
+        --line: #3d5a22; --line-strong: #6f9a32; --text: #f2ffd8; --muted: #a8bf86;
+        --accent: #b6ff2e; --amber: #e8ff6a; --good: #b6ff2e; --value: #f4ffd8;
+        --titlebar: #0a1008; --btn: #121a0e; --btn-primary: #1c2c10;
       }
     </style>
   </head>
   <body>
-    <div class="wrap">
-      <header>
-        <div>
-          <strong>SCT TABLET</strong>
-          <div class="muted" id="link-state">未连接电脑</div>
+    <div class="shell">
+      <header class="top">
+        <div class="brand">
+          <strong>SCT</strong>
+          <span>TABLET</span>
         </div>
-        <div>
-          <select id="lang" style="min-height:36px;background:#060a0e;color:#d6eef5;border:1px solid #1b3644">
-            <option value="en">English</option>
-            <option value="de">Deutsch</option>
-            <option value="ko">한국어</option>
-            <option value="ja">日本語</option>
-            <option value="zh-CN">简体中文</option>
-            <option value="zh-TW">繁體中文</option>
-          </select>
-          <div class="muted" id="ship-state">推荐平板横屏使用</div>
+        <div class="top-meta">
+          <div class="pill" id="link-state">Not connected</div>
+          <div class="ship" id="ship-state">Tablet recommended</div>
         </div>
+        <select id="lang">
+          <option value="en">English</option>
+          <option value="de">Deutsch</option>
+          <option value="ko">한국어</option>
+          <option value="ja">日本語</option>
+          <option value="ru">Русский</option>
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+        </select>
       </header>
       <main id="app"></main>
     </div>
     <script>
       const I18N = {
-        en: { offline: "Not connected", hint: "Tablet recommended", help: "Use the same Wi-Fi as the PC. Enable LAN control in SCT, then enter the address and pairing code.", host: "PC address", pin: "Pairing code", pair: "Connect", disconnect: "Disconnect", note: "Only actions currently allowed by the official telemetry interface are shown.", empty: "No ship actions available. Connect the game or start demo mode on the PC.", hold: "hold", speed: "Speed", alt: "Altitude", shields: "Shields", hull: "Hull", gear: "Gear", doors: "Doors", locks: "Door locks", mode: "Master mode" },
-        de: { offline: "Nicht verbunden", hint: "Tablet empfohlen", help: "Im selben WLAN wie der PC. LAN-Steuerung in SCT aktivieren, dann Adresse und Kopplungscode eingeben.", host: "PC-Adresse", pin: "Kopplungscode", pair: "Verbinden", disconnect: "Trennen", note: "Es werden nur Aktionen angezeigt, die die offizielle Telemetrie gerade erlaubt.", empty: "Keine Schiffsaktionen verfügbar.", hold: "halten", speed: "Tempo", alt: "Höhe", shields: "Schilde", hull: "Hülle", gear: "Fahrwerk", doors: "Türen", locks: "Türschlösser", mode: "Modus" },
-        ko: { offline: "연결 안 됨", hint: "태블릿 권장", help: "PC와 같은 Wi-Fi에서 SCT의 LAN 제어를 켠 뒤 주소와 페어링 코드를 입력하세요.", host: "PC 주소", pin: "페어링 코드", pair: "연결", disconnect: "연결 해제", note: "공식 텔레메트리가 현재 허용한 동작만 표시됩니다.", empty: "사용 가능한 함선 동작이 없습니다.", hold: "길게", speed: "속도", alt: "고도", shields: "실드", hull: "선체", gear: "기어", doors: "출입문", locks: "잠금", mode: "모드" },
-        ja: { offline: "未接続", hint: "タブレット推奨", help: "PCと同じWi-Fiで、SCTのLAN操作を有効にし、アドレスとペアリングコードを入力してください。", host: "PCアドレス", pin: "ペアリングコード", pair: "接続", disconnect: "切断", note: "公式テレメトリが現在許可している操作だけを表示します。", empty: "使える艦船操作がありません。", hold: "長押し", speed: "速度", alt: "高度", shields: "シールド", hull: "船体", gear: "ギア", doors: "ドア", locks: "ロック", mode: "モード" },
-        "zh-CN": { offline: "未连接电脑", hint: "推荐平板横屏使用", help: "平板和电脑连同一个局域网。在电脑 SCT 设置里打开局域网控制，填入地址和配对码。", host: "电脑地址", pin: "配对码", pair: "连接舰桥", disconnect: "断开平板", note: "这里只显示游戏当前开放、且官方遥测允许触发的动作。点一下执行，可按住的动作支持长按。", empty: "当前没有可用舰船动作。请先在电脑上连接游戏或打开演示航线。", hold: "长按", speed: "速度", alt: "高度", shields: "护盾", hull: "船体", gear: "起落架", doors: "舱门", locks: "舱门锁", mode: "主模式" },
-        "zh-TW": { offline: "未連接電腦", hint: "建議平板橫向使用", help: "平板和電腦連同一個區域網路。在電腦 SCT 設定裡打開區域網路控制，填入地址和配對碼。", host: "電腦地址", pin: "配對碼", pair: "連接艦橋", disconnect: "斷開平板", note: "這裡只顯示遊戲目前開放、且官方遙測允許觸發的動作。", empty: "目前沒有可用艦船動作。", hold: "長按", speed: "速度", alt: "高度", shields: "護盾", hull: "船體", gear: "起落架", doors: "艙門", locks: "艙門鎖", mode: "主模式" },
+        en: { offline: "Not connected", hint: "Landscape tablet works best", help: "Use the same Wi-Fi as the PC. Enable LAN control in SCT, then enter the address and pairing code.", host: "PC address", pin: "Pairing code", pair: "Connect", pairTitle: "Connect to the bridge", disconnect: "Disconnect", note: "Only actions currently allowed by the official telemetry interface are shown. Tap to send. Holdable actions can be pressed and held.", empty: "No ship actions available. Connect the game or start demo mode on the PC.", emptyTitle: "No actions yet", hold: "HOLD", speed: "Speed", alt: "Altitude", heading: "Heading", shields: "Shields", hull: "Hull", gear: "Gear", doors: "Doors", locks: "Door locks", mode: "Master mode", fuel: "H2 fuel", oxygen: "Oxygen", version: "PC version", waiting: "Waiting for ship data", sending: "Sending…", triggered: "Triggered", pairFail: "Could not connect", repair: "Pair again", requestFail: "Request failed", online: "Connected", demo: "Demo", pinBad: "Pairing code is incorrect.", pinLocked: "Too many pairing attempts. Wait a moment.", needGame: "Not connected to the game.", linkPending: "The game connection is not ready yet.", actionUnavailable: "That action is not available right now.", qtFuel: "QT fuel", health: "Health", contract: "Contract", instruments: "Instruments", actionsTitle: "Ship actions", flight: "Flight", shipSys: "Ship", vitals: "Pilot", stateUnknown: "Unknown", stateMenu: "Menu", stateLoading: "Loading", stateInGame: "In game" },
+        de: { offline: "Nicht verbunden", hint: "Tablet im Querformat empfohlen", help: "Im selben WLAN wie der PC. LAN-Steuerung in SCT aktivieren, dann Adresse und Kopplungscode eingeben.", host: "PC-Adresse", pin: "Kopplungscode", pair: "Verbinden", pairTitle: "Mit der Brücke verbinden", disconnect: "Trennen", note: "Es werden nur Aktionen angezeigt, die die offizielle Telemetrie gerade erlaubt. Tippen sendet. Haltbare Aktionen können gedrückt gehalten werden.", empty: "Keine Schiffsaktionen verfügbar. Verbinde zuerst das Spiel oder starte die Demoroute am PC.", emptyTitle: "Noch keine Aktionen", hold: "HALTEN", speed: "Tempo", alt: "Höhe", heading: "Kurs", shields: "Schilde", hull: "Hülle", gear: "Fahrwerk", doors: "Türen", locks: "Türschlösser", mode: "Modus", fuel: "H2-Treibstoff", oxygen: "Sauerstoff", version: "PC-Version", waiting: "Warte auf Schiffsdaten", sending: "Wird gesendet…", triggered: "Ausgelöst", pairFail: "Verbindung fehlgeschlagen", repair: "Bitte erneut koppeln", requestFail: "Anfrage fehlgeschlagen", online: "Verbunden", demo: "Demo", pinBad: "Kopplungscode ist falsch.", pinLocked: "Zu viele Kopplungsversuche. Bitte kurz warten.", needGame: "Nicht mit dem Spiel verbunden.", linkPending: "Die Spielverbindung ist noch nicht bereit.", actionUnavailable: "Diese Aktion ist gerade nicht verfügbar.", qtFuel: "QT-Treibstoff", health: "Vitalwerte", contract: "Auftrag", instruments: "Instrumente", actionsTitle: "Schiffsaktionen", flight: "Flug", shipSys: "Schiff", vitals: "Pilot", stateUnknown: "Unbekannt", stateMenu: "Menü", stateLoading: "Laden", stateInGame: "Im Spiel" },
+        ko: { offline: "연결 안 됨", hint: "태블릿은 가로 화면이 좋습니다", help: "PC와 같은 Wi-Fi에서 SCT의 LAN 제어를 켠 뒤 주소와 페어링 코드를 입력하세요.", host: "PC 주소", pin: "페어링 코드", pair: "연결", pairTitle: "함교에 연결", disconnect: "연결 해제", note: "공식 텔레메트리가 지금 허용한 동작만 표시됩니다. 누르면 전송되고, 길게 누를 수 있는 동작은 누르고 있으면 됩니다.", empty: "사용할 수 있는 함선 동작이 없습니다. PC에서 게임을 연결하거나 데모 항로를 시작하세요.", emptyTitle: "아직 동작이 없습니다", hold: "길게", speed: "속도", alt: "고도", heading: "방위", shields: "실드", hull: "선체", gear: "착륙 장치", doors: "출입문", locks: "출입문 잠금", mode: "주 모드", fuel: "수소 연료", oxygen: "산소", version: "PC 버전", waiting: "함선 데이터를 기다리는 중", sending: "보내는 중…", triggered: "실행됨", pairFail: "연결하지 못했습니다", repair: "다시 페어링해야 합니다", requestFail: "요청에 실패했습니다", online: "연결됨", demo: "데모", pinBad: "페어링 코드가 올바르지 않습니다.", pinLocked: "페어링 시도가 너무 많습니다. 잠시 후 다시 시도하세요.", needGame: "게임에 연결되어 있지 않습니다.", linkPending: "게임 연결이 아직 준비되지 않았습니다.", actionUnavailable: "지금은 그 동작을 사용할 수 없습니다.", qtFuel: "양자 연료", health: "생명", contract: "계약", instruments: "계기", actionsTitle: "함선 동작", flight: "비행", shipSys: "함선", vitals: "파일럿", stateUnknown: "알 수 없음", stateMenu: "메뉴", stateLoading: "불러오는 중", stateInGame: "게임 중" },
+        ja: { offline: "未接続", hint: "タブレットは横向きがおすすめです", help: "PCと同じWi-Fiで、SCTのLAN操作を有効にし、アドレスとペアリングコードを入力してください。", host: "PCアドレス", pin: "ペアリングコード", pair: "接続", pairTitle: "艦橋に接続", disconnect: "切断", note: "公式テレメトリが今許可している操作だけを表示します。タップで送信し、長押しできる操作は押し続けます。", empty: "使える艦船操作がありません。PCでゲームに接続するか、デモ航路を開始してください。", emptyTitle: "操作はまだありません", hold: "長押し", speed: "速度", alt: "高度", heading: "方位", shields: "シールド", hull: "船体", gear: "ランディングギア", doors: "ドア", locks: "ドアロック", mode: "マスターモード", fuel: "水素燃料", oxygen: "酸素", version: "PCのバージョン", waiting: "艦船データを待っています", sending: "送信しています…", triggered: "実行しました", pairFail: "接続できませんでした", repair: "もう一度ペアリングしてください", requestFail: "リクエストに失敗しました", online: "接続済み", demo: "デモ", pinBad: "ペアリングコードが違います。", pinLocked: "ペアリングの試行が多すぎます。少し待ってください。", needGame: "ゲームに接続していません。", linkPending: "ゲーム接続の準備がまだできていません。", actionUnavailable: "その操作は現在使えません。", qtFuel: "量子燃料", health: "体力", contract: "契約", instruments: "計器", actionsTitle: "艦船操作", flight: "飛行", shipSys: "艦船", vitals: "パイロット", stateUnknown: "不明", stateMenu: "メニュー", stateLoading: "読み込み中", stateInGame: "ゲーム中" },
+        "zh-CN": { offline: "未连接电脑", hint: "推荐平板横屏使用", help: "平板和电脑连同一个局域网。在电脑 SCT 设置里打开局域网控制，填入地址和配对码。", host: "电脑地址", pin: "配对码", pair: "连接舰桥", pairTitle: "连接舰桥", disconnect: "断开平板", note: "这里只显示游戏当前开放、且官方遥测允许触发的动作。点一下执行，可按住的动作支持长按。", empty: "当前没有可用舰船动作。请先在电脑上连接游戏或打开演示航线。", emptyTitle: "暂无可用动作", hold: "长按", speed: "速度", alt: "高度", heading: "航向", shields: "护盾", hull: "船体", gear: "起落架", doors: "舱门", locks: "舱门锁", mode: "主模式", fuel: "氢燃料", oxygen: "氧气", version: "电脑端版本", waiting: "等待舰船数据", sending: "正在发送…", triggered: "已触发", pairFail: "连接失败", repair: "需要重新配对", requestFail: "请求失败", online: "已连接", demo: "演示", pinBad: "配对码不正确。", pinLocked: "配对尝试过多，请稍后再试。", needGame: "尚未连接到游戏。", linkPending: "游戏连接尚未就绪。", actionUnavailable: "该动作当前不可用。", qtFuel: "量子燃料", health: "生命", contract: "合同", instruments: "仪表", actionsTitle: "舰船动作", flight: "飞行", shipSys: "舰船", vitals: "飞行员", stateUnknown: "状态未知", stateMenu: "菜单", stateLoading: "加载中", stateInGame: "游戏中" },
+        "zh-TW": { offline: "未連接電腦", hint: "建議平板橫向使用", help: "平板和電腦連同一個區域網路。在電腦 SCT 設定裡打開區域網路控制，填入位址和配對碼。", host: "電腦位址", pin: "配對碼", pair: "連接艦橋", pairTitle: "連接艦橋", disconnect: "斷開平板", note: "這裡只顯示遊戲目前開放、且官方遙測允許觸發的動作。點一下執行，可按住的動作支援長按。", empty: "目前沒有可用艦船動作。請先在電腦上連接遊戲或打開示範航線。", emptyTitle: "暫無可用動作", hold: "長按", speed: "速度", alt: "高度", heading: "航向", shields: "護盾", hull: "船體", gear: "起落架", doors: "艙門", locks: "艙門鎖", mode: "主模式", fuel: "氫燃料", oxygen: "氧氣", version: "電腦端版本", waiting: "等待艦船資料", sending: "正在傳送…", triggered: "已觸發", pairFail: "連接失敗", repair: "需要重新配對", requestFail: "請求失敗", online: "已連接", demo: "示範", pinBad: "配對碼不正確。", pinLocked: "配對次數過多，請稍後再試。", needGame: "尚未連接到遊戲。", linkPending: "遊戲連接尚未就緒。", actionUnavailable: "該動作目前不可用。", qtFuel: "量子燃料", health: "生命", contract: "合約", instruments: "儀表", actionsTitle: "艦船動作", flight: "飛行", shipSys: "艦船", vitals: "飛行員", stateUnknown: "狀態未知", stateMenu: "選單", stateLoading: "載入中", stateInGame: "遊戲中" },
+        ru: { offline: "Нет связи", hint: "Планшет лучше держать горизонтально", help: "Подключитесь к той же сети Wi-Fi, что и компьютер. На компьютере откройте в SCT страницу планшета, включите управление по локальной сети, затем введите адрес и код сопряжения.", host: "Адрес компьютера", pin: "Код сопряжения", pair: "Подключиться", pairTitle: "Подключение к мостику", disconnect: "Отключиться", note: "Здесь только те действия, которые сейчас разрешает официальная телеметрия. Нажатие отправляет действие. Если действие можно удерживать, держите кнопку.", empty: "Сейчас нет доступных действий корабля. Сначала подключите игру на компьютере или запустите демо-маршрут.", emptyTitle: "Действий пока нет", hold: "ДЕРЖАТЬ", speed: "Скорость", alt: "Высота", heading: "Курс", shields: "Щиты", hull: "Корпус", gear: "Шасси", doors: "Двери", locks: "Замки дверей", mode: "Основной режим", fuel: "Водород", oxygen: "Кислород", version: "Версия на компьютере", waiting: "Жду данные корабля", sending: "Отправляю…", triggered: "Сработало", pairFail: "Не удалось подключиться", repair: "Нужно сопрячь заново", requestFail: "Запрос не прошёл", online: "Подключено", demo: "Демо", pinBad: "Код сопряжения неверный.", pinLocked: "Слишком много попыток. Подождите немного.", needGame: "Нет связи с игрой.", linkPending: "Связь с игрой ещё не готова.", actionUnavailable: "Это действие сейчас недоступно.", qtFuel: "Квант. топливо", health: "Здоровье", contract: "Контракт", instruments: "Приборы", actionsTitle: "Действия корабля", flight: "Полёт", shipSys: "Корабль", vitals: "Пилот", stateUnknown: "Неизвестно", stateMenu: "Меню", stateLoading: "Загрузка", stateInGame: "В игре" },
       };
-      let lang = localStorage.getItem("sct-lan-lang") || "zh-CN";
+      const detectLang = () => {
+        const list = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || "en"];
+        for (const raw of list) {
+          const value = String(raw || "").toLowerCase();
+          if (value.startsWith("zh-tw") || value.startsWith("zh-hk") || value.startsWith("zh-mo") || value.startsWith("zh-hant")) return "zh-TW";
+          if (value.startsWith("zh")) return "zh-CN";
+          if (value.startsWith("de")) return "de";
+          if (value.startsWith("ko")) return "ko";
+          if (value.startsWith("ja")) return "ja";
+          if (value.startsWith("ru")) return "ru";
+          if (value.startsWith("en")) return "en";
+        }
+        return "en";
+      };
+      let lang = localStorage.getItem("sct-lan-lang") || detectLang();
+      document.documentElement.lang = lang;
       const tx = (key) => (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key;
-      const ACTION_ZH = {
-        v_toggle_landing_system: "起落架",
-        v_lights: "灯光",
-        v_toggle_all_doors: "舱门",
-        v_toggle_all_doorlocks: "舱门锁",
-        v_power_toggle: "总电源",
-        v_power_toggle_thrusters: "引擎电源",
-        v_power_toggle_weapons: "武器电源",
-        v_power_toggle_shields: "护盾电源",
-        v_ifcs_vector_decoupling_toggle: "耦合/解耦",
-        v_ifcs_toggle_esp: "ESP",
-        v_ifcs_speed_limiter_toggle: "限速器",
-        v_vtol_toggle: "VTOL",
-        v_master_mode_set_scm: "SCM 模式",
-        v_master_mode_set_stealth: "隐身模式",
-        v_invoke_ping: "扫描脉冲",
-        v_light_amplification_toggle: "微光夜视",
+      const esc = (value) => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+      const txError = (value) => {
+        const text = String(value || "");
+        if (text === "err.lanPin") return tx("pinBad");
+        if (text === "err.lanLocked") return tx("pinLocked");
+        if (text === "err.lanAuth") return tx("repair");
+        if (text === "err.notConnected") return tx("needGame");
+        if (text === "err.linkPending") return tx("linkPending");
+        if (text === "err.actionUnavailable") return tx("actionUnavailable");
+        if (text === "action.ok") return tx("triggered");
+        if (text.startsWith("action.")) return tx("requestFail");
+        return text;
       };
-      const CATEGORY_ZH = { flight: "飞行", vehicle: "舰船", power: "电力", ifcs: "飞控", scanning: "扫描" };
+      const ACTIONS = {
+        en: { v_toggle_landing_system: "Landing gear", v_lights: "Lights", v_toggle_all_doors: "Doors", v_toggle_all_doorlocks: "Door locks", v_power_toggle: "Main power", v_power_toggle_thrusters: "Engine power", v_power_toggle_weapons: "Weapon power", v_power_toggle_shields: "Shield power", v_ifcs_vector_decoupling_toggle: "Coupled / decoupled", v_ifcs_toggle_esp: "ESP", v_ifcs_speed_limiter_toggle: "Speed limiter", v_vtol_toggle: "VTOL", v_master_mode_set_scm: "SCM mode", v_master_mode_set_stealth: "Stealth mode", v_invoke_ping: "Scan ping", v_light_amplification_toggle: "Night vision" },
+        de: { v_toggle_landing_system: "Fahrwerk", v_lights: "Licht", v_toggle_all_doors: "Türen", v_toggle_all_doorlocks: "Türschlösser", v_power_toggle: "Hauptenergie", v_power_toggle_thrusters: "Triebwerksenergie", v_power_toggle_weapons: "Waffenenergie", v_power_toggle_shields: "Schildenergie", v_ifcs_vector_decoupling_toggle: "Gekoppelt / entkoppelt", v_ifcs_toggle_esp: "ESP", v_ifcs_speed_limiter_toggle: "Geschwindigkeitsbegrenzer", v_vtol_toggle: "VTOL", v_master_mode_set_scm: "SCM-Modus", v_master_mode_set_stealth: "Tarnmodus", v_invoke_ping: "Scan-Impuls", v_light_amplification_toggle: "Nachtsicht" },
+        ko: { v_toggle_landing_system: "착륙 장치", v_lights: "조명", v_toggle_all_doors: "출입문", v_toggle_all_doorlocks: "출입문 잠금", v_power_toggle: "주 전원", v_power_toggle_thrusters: "엔진 전원", v_power_toggle_weapons: "무기 전원", v_power_toggle_shields: "실드 전원", v_ifcs_vector_decoupling_toggle: "커플드 / 디커플드", v_ifcs_toggle_esp: "ESP", v_ifcs_speed_limiter_toggle: "속도 제한", v_vtol_toggle: "수직 이착륙", v_master_mode_set_scm: "SCM 모드", v_master_mode_set_stealth: "스텔스 모드", v_invoke_ping: "스캔 핑", v_light_amplification_toggle: "야간 투시" },
+        ja: { v_toggle_landing_system: "ランディングギア", v_lights: "ライト", v_toggle_all_doors: "ドア", v_toggle_all_doorlocks: "ドアロック", v_power_toggle: "主電源", v_power_toggle_thrusters: "エンジン電源", v_power_toggle_weapons: "武器電源", v_power_toggle_shields: "シールド電源", v_ifcs_vector_decoupling_toggle: "カップルド / デカップルド", v_ifcs_toggle_esp: "ESP", v_ifcs_speed_limiter_toggle: "速度制限", v_vtol_toggle: "垂直離着陸", v_master_mode_set_scm: "SCMモード", v_master_mode_set_stealth: "ステルスモード", v_invoke_ping: "スキャンピング", v_light_amplification_toggle: "暗視" },
+        "zh-CN": { v_toggle_landing_system: "起落架", v_lights: "灯光", v_toggle_all_doors: "舱门", v_toggle_all_doorlocks: "舱门锁", v_power_toggle: "总电源", v_power_toggle_thrusters: "引擎电源", v_power_toggle_weapons: "武器电源", v_power_toggle_shields: "护盾电源", v_ifcs_vector_decoupling_toggle: "耦合/解耦", v_ifcs_toggle_esp: "ESP", v_ifcs_speed_limiter_toggle: "限速器", v_vtol_toggle: "垂直起降", v_master_mode_set_scm: "SCM 模式", v_master_mode_set_stealth: "隐身模式", v_invoke_ping: "扫描脉冲", v_light_amplification_toggle: "微光夜视" },
+        "zh-TW": { v_toggle_landing_system: "起落架", v_lights: "燈光", v_toggle_all_doors: "艙門", v_toggle_all_doorlocks: "艙門鎖", v_power_toggle: "總電源", v_power_toggle_thrusters: "引擎電源", v_power_toggle_weapons: "武器電源", v_power_toggle_shields: "護盾電源", v_ifcs_vector_decoupling_toggle: "耦合/解耦", v_ifcs_toggle_esp: "ESP", v_ifcs_speed_limiter_toggle: "限速器", v_vtol_toggle: "垂直起降", v_master_mode_set_scm: "SCM 模式", v_master_mode_set_stealth: "隱身模式", v_invoke_ping: "掃描脈衝", v_light_amplification_toggle: "微光夜視" },
+        ru: { v_toggle_landing_system: "Шасси", v_lights: "Огни", v_toggle_all_doors: "Двери", v_toggle_all_doorlocks: "Замки дверей", v_power_toggle: "Основное питание", v_power_toggle_thrusters: "Питание двигателей", v_power_toggle_weapons: "Питание оружия", v_power_toggle_shields: "Питание щитов", v_ifcs_vector_decoupling_toggle: "Связанный / несвязанный", v_ifcs_toggle_esp: "ESP", v_ifcs_speed_limiter_toggle: "Ограничитель скорости", v_vtol_toggle: "VTOL", v_master_mode_set_scm: "Режим SCM", v_master_mode_set_stealth: "Скрытный режим", v_invoke_ping: "Скан-импульс", v_light_amplification_toggle: "Ночное зрение" },
+      };
+      const CATEGORIES = {
+        en: { flight: "Flight", vehicle: "Ship", power: "Power", ifcs: "Flight control", scanning: "Scanning" },
+        de: { flight: "Flug", vehicle: "Schiff", power: "Energie", ifcs: "Flugsteuerung", scanning: "Scan" },
+        ko: { flight: "비행", vehicle: "함선", power: "전력", ifcs: "비행 제어", scanning: "스캔" },
+        ja: { flight: "飛行", vehicle: "艦船", power: "電力", ifcs: "飛行制御", scanning: "スキャン" },
+        "zh-CN": { flight: "飞行", vehicle: "舰船", power: "电力", ifcs: "飞控", scanning: "扫描" },
+        "zh-TW": { flight: "飛行", vehicle: "艦船", power: "電力", ifcs: "飛控", scanning: "掃描" },
+        ru: { flight: "Полёт", vehicle: "Корабль", power: "Питание", ifcs: "Управление полётом", scanning: "Сканирование" },
+      };
+      const actionLabel = (id) => (ACTIONS[lang] && ACTIONS[lang][id]) || (ACTIONS.en && ACTIONS.en[id]) || id;
+      const categoryLabel = (id) => (CATEGORIES[lang] && CATEGORIES[lang][id]) || (CATEGORIES.en && CATEGORIES.en[id]) || id;
       const app = document.querySelector("#app");
       const linkState = document.querySelector("#link-state");
       const shipState = document.querySelector("#ship-state");
@@ -126,18 +331,40 @@
       let actionKey = "";
       let deckReady = false;
 
+      function reading(id) {
+        return snapshot?.by_id?.[id] || null;
+      }
+
       function field(id) {
-        return snapshot?.by_id?.[id]?.text || "—";
+        return reading(id)?.text || "—";
+      }
+
+      function ratioOf(id) {
+        if (!["h2_fuel", "qt_fuel", "shields", "hull", "health", "oxygen"].includes(id)) return null;
+        const item = reading(id);
+        if (!item || item.number == null || !item.max) return null;
+        return Math.max(0, Math.min(1, item.number / item.max));
+      }
+
+      function stateLabel(value) {
+        if (value === "in_game") return tx("stateInGame");
+        if (value === "menu") return tx("stateMenu");
+        if (value === "loading") return tx("stateLoading");
+        if (!value || value === "unknown") return tx("stateUnknown");
+        return value;
       }
 
       function renderConnect() {
         app.innerHTML = `
-          <section class="connect">
-            <p class="muted">${tx("help")}</p>
-            <label>${tx("host")}<input id="host" value="${base}" placeholder="http://PC-LAN-ADDRESS:29420" /></label>
-            <label>${tx("pin")}<input id="pin" inputmode="numeric" maxlength="6" /></label>
-            <button class="primary" id="pair">${tx("pair")}</button>
-            ${notice ? `<div class="banner">${notice}</div>` : ""}
+          <section class="pair">
+            <div class="pair-card panel">
+              <h1>${esc(tx("pairTitle"))}</h1>
+              <p class="muted">${esc(tx("help"))}</p>
+              <label>${esc(tx("host"))}<input id="host" value="${esc(base)}" placeholder="http://PC-LAN-ADDRESS:29420" /></label>
+              <label>${esc(tx("pin"))}<input id="pin" inputmode="numeric" maxlength="6" /></label>
+              <button class="primary" id="pair">${esc(tx("pair"))}</button>
+              ${notice ? `<div class="banner">${esc(notice)}</div>` : ""}
+            </div>
           </section>`;
         app.querySelector("#pair").onclick = pair;
       }
@@ -155,23 +382,39 @@
           }
           app.innerHTML = `
             <section class="deck">
-              <div>
-                <div class="status" id="status"></div>
-                <p class="muted" id="location"></p>
-                <button id="disconnect">${tx("disconnect")}</button>
-                <div class="banner" id="notice" hidden></div>
-              </div>
-              <div id="action-panel">
-                <p class="muted">${tx("note")}</p>
-                ${actions.length ? [...groups.entries()].map(([category, list]) => `
-                  <div class="group">${CATEGORY_ZH[category] || category}</div>
-                  <div class="actions">
-                    ${list.map((action) => `
-                      <button class="action" data-action="${action.action_name}" data-hold="${action.holdable ? "1" : "0"}">
-                        <span class="name">${ACTION_ZH[action.action_name] || action.action_name}</span>
-                        <span class="code">${action.action_name}${action.holdable ? " · " + tx("hold") : ""}</span>
-                      </button>`).join("")}
-                  </div>`).join("") : `<div class="banner">${tx("empty")}</div>`}
+              <aside class="rail panel">
+                <div class="panel-h">${esc(tx("instruments"))}</div>
+                <div class="rail-b">
+                  <div class="status" id="status"></div>
+                  <div class="chips" id="chips"></div>
+                  <p class="loc" id="location"></p>
+                  <div class="banner" id="notice" hidden></div>
+                </div>
+                <div class="rail-actions">
+                  <button class="ghost" id="disconnect">${esc(tx("disconnect"))}</button>
+                </div>
+              </aside>
+              <div class="board panel">
+                <div class="panel-h">${esc(tx("actionsTitle"))}</div>
+                <div class="board-b" id="action-panel">
+                  <p class="muted">${esc(tx("note"))}</p>
+                  ${actions.length ? [...groups.entries()].map(([category, list]) => `
+                    <div class="group">${esc(categoryLabel(category))}</div>
+                    <div class="actions">
+                      ${list.map((action) => `
+                        <button class="action" data-action="${esc(action.action_name)}" data-hold="${action.holdable ? "1" : "0"}">
+                          <span class="name">${esc(actionLabel(action.action_name))}</span>
+                          ${action.holdable ? `<span class="code">${esc(tx("hold"))}</span>` : ""}
+                        </button>`).join("")}
+                    </div>`).join("") : `
+                    <div class="empty">
+                      <div>
+                        <div class="empty-mark">SCT</div>
+                        <strong>${esc(tx("emptyTitle"))}</strong>
+                        <p class="muted">${esc(tx("empty"))}</p>
+                      </div>
+                    </div>`}
+                </div>
               </div>
             </section>`;
           app.querySelector("#disconnect").onclick = disconnect;
@@ -180,18 +423,31 @@
         const status = app.querySelector("#status");
         if (status) {
           status.innerHTML = [
-            gauge(tx("speed"), field("speed")),
-            gauge(tx("alt"), field("alt")),
-            gauge(tx("shields"), field("shields")),
-            gauge(tx("hull"), field("hull")),
-            gauge(tx("gear"), field("gear")),
-            gauge(tx("doors"), field("doors_open")),
-            gauge(tx("locks"), field("doors_lock")),
-            gauge(tx("mode"), field("master_mode")),
+            gauge("speed", tx("speed")),
+            gauge("alt", tx("alt")),
+            gauge("heading", tx("heading")),
+            gauge("h2_fuel", tx("fuel")),
+            gauge("qt_fuel", tx("qtFuel")),
+            gauge("shields", tx("shields")),
+            gauge("hull", tx("hull")),
+            gauge("health", tx("health")),
+            gauge("oxygen", tx("oxygen")),
+          ].join("");
+        }
+        const chips = app.querySelector("#chips");
+        if (chips) {
+          chips.innerHTML = [
+            chip(tx("gear"), field("gear")),
+            chip(tx("doors"), field("doors_open")),
+            chip(tx("locks"), field("doors_lock")),
+            chip(tx("mode"), field("master_mode")),
           ].join("");
         }
         const location = app.querySelector("#location");
-        if (location) location.textContent = snapshot?.location_path || snapshot?.location || "等待舰船数据";
+        if (location) {
+          const contract = snapshot?.contract ? ` · ${tx("contract")} ${snapshot.contract.completed}/${snapshot.contract.total}` : "";
+          location.textContent = (snapshot?.location_path || snapshot?.location || tx("waiting")) + contract;
+        }
         const banner = app.querySelector("#notice");
         if (banner) {
           banner.hidden = !notice;
@@ -199,14 +455,22 @@
         }
       }
 
-      function gauge(label, value) {
-        return `<div class="gauge"><div class="k">${label}</div><div class="v">${value}</div></div>`;
+      function gauge(id, label) {
+        const ratio = ratioOf(id);
+        const filled = ratio == null ? 0 : Math.round(ratio * 12);
+        const tone = ratio == null ? "" : ratio <= 0.25 ? "crit" : ratio <= 0.5 ? "low" : "";
+        const segs = ratio == null ? "" : `<div class="seg ${tone}">${Array.from({ length: 12 }, (_, i) => `<i class="${i < filled ? "on" : ""}"></i>`).join("")}</div>`;
+        return `<div class="gauge"><div class="k">${esc(label)}</div><div class="v">${esc(field(id))}</div>${segs}</div>`;
+      }
+
+      function chip(label, value) {
+        return `<div class="chip"><div class="k">${esc(label)}</div><div class="v">${esc(value)}</div></div>`;
       }
 
       function bindAction(button) {
         let started = 0;
         const fire = async (holdMs) => {
-          notice = "正在发送…";
+          notice = tx("sending");
           const pending = app.querySelector("#notice");
           if (pending) {
             pending.hidden = false;
@@ -214,9 +478,9 @@
           }
           try {
             const result = await api("/api/action", { action_name: button.dataset.action, hold_ms: holdMs });
-            notice = result.result || "已触发";
+            notice = txError(result.result || "action.ok");
           } catch (err) {
-            notice = String(err.message || err);
+            notice = txError(err.message || err);
           }
           const banner = app.querySelector("#notice");
           if (banner) {
@@ -248,7 +512,7 @@
             body: JSON.stringify({ pin }),
           }).then(async (res) => {
             const data = await res.json();
-            if (!res.ok) throw new Error(data.error || "连接失败");
+            if (!res.ok) throw new Error(txError(data.error || tx("pairFail")));
             return data;
           });
           token = result.token;
@@ -257,7 +521,7 @@
           notice = "";
           startPolling();
         } catch (err) {
-          notice = String(err.message || err);
+          notice = txError(err.message || err);
           renderConnect();
         }
       }
@@ -275,22 +539,23 @@
         if (res.status === 401) {
           token = "";
           localStorage.removeItem("sct-lan-token");
-          throw new Error(data.error || "需要重新配对");
+          throw new Error(txError(data.error || tx("repair")));
         }
-        if (!res.ok) throw new Error(data.error || "请求失败");
+        if (!res.ok) throw new Error(txError(data.error || tx("requestFail")));
         return data;
       }
 
       async function poll() {
         try {
           snapshot = await api("/api/snapshot");
-          linkState.textContent = snapshot.demo ? "已连接 · 演示" : "已连接 · " + (snapshot.status || "在线");
-          linkState.className = "muted ok";
-          shipState.textContent = (snapshot.vehicle_name || "未连接舰船") + " · " + (snapshot.player_name || "—");
+          applyTheme(snapshot.ui_theme);
+          linkState.textContent = snapshot.demo ? tx("online") + " · " + tx("demo") : tx("online");
+          linkState.className = "pill ok";
+          shipState.textContent = (snapshot.vehicle_name || "—") + " · " + stateLabel(snapshot.game_state) + " · " + (snapshot.location_path || snapshot.player_name || "—");
           renderDeck();
         } catch (err) {
-          linkState.textContent = String(err.message || err);
-          linkState.className = "muted bad";
+          linkState.textContent = txError(err.message || err);
+          linkState.className = "pill bad";
           if (!token) renderConnect();
         }
       }
@@ -309,9 +574,21 @@
         deckReady = false;
         actionKey = "";
         linkState.textContent = tx("offline");
+        linkState.className = "pill";
+        shipState.textContent = tx("hint");
         renderConnect();
       }
 
+      function applyTheme(theme) {
+        const allowed = ["bridge", "day", "night", "industrial", "dos", "lime"];
+        document.documentElement.dataset.theme = allowed.indexOf(theme) >= 0 ? theme : "bridge";
+      }
+      fetch((localStorage.getItem("sct-lan-base") || location.origin) + "/api/health").then((res) => res.json()).then((data) => {
+        applyTheme(data?.ui_theme);
+      }).catch(() => undefined);
+      fetch((localStorage.getItem("sct-lan-base") || location.origin) + "/api/version").then((res) => res.json()).then((data) => {
+        if (data?.version && !token) shipState.textContent = tx("hint") + " · " + tx("version") + " " + data.version;
+      }).catch(() => undefined);
       const langSelect = document.querySelector("#lang");
       langSelect.value = lang;
       shipState.textContent = tx("hint");
@@ -319,8 +596,9 @@
       langSelect.onchange = () => {
         lang = langSelect.value;
         localStorage.setItem("sct-lan-lang", lang);
+        document.documentElement.lang = lang;
         deckReady = false;
-        shipState.textContent = tx("hint");
+        shipState.textContent = snapshot ? shipState.textContent : tx("hint");
         if (!token) {
           linkState.textContent = tx("offline");
           renderConnect();

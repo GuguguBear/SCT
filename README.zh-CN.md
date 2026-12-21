@@ -1,10 +1,34 @@
 # SCT（StarCitizenTools）
 
-[English](README.md) · **简体中文** · [繁體中文](README.zh-TW.md) · [Deutsch](README.de.md) · [한국어](README.ko.md) · [日本語](README.ja.md)
+[English](README.md) · **简体中文** · [繁體中文](README.zh-TW.md) · [Deutsch](README.de.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [Русский](README.ru.md)
 
 SCT 是面向《Star Citizen》的第三方伴随程序，基于 Roberts Space Industries 公布的 Star Citizen SDK / Telemetry API 制作。它提供实时遥测显示、游戏覆盖层、由玩家主动触发的官方允许动作、本地或云端 AI 语音助手，以及局域网平板控制。
 
 This project is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games.
+
+官网：https://starcitizentools.app
+备用站：https://sct.cltbbs.com
+使用说明：https://starcitizentools.app/guide
+
+## 制作与反馈
+
+本项目由 **GuguguBear** 制作。
+
+- QQ群：`1137174074`
+- Discord：https://discord.com/invite/nK3shTrhx4
+- 关于：https://starcitizentools.app/about
+
+欢迎提出需求、功能建议和其他意见。
+
+## 相关站点
+
+这些站点和 SCT 分开维护。
+
+- 切拉斯解放盗贼团：https://spacexmod.com
+- 零号急救：https://cz.cltbbs.com
+- 星港索引：https://sci.cltbbs.com
+- SC LMW 星图：https://sclmw.cltbbs.com
+- 星际公民讨论区：https://cltbbs.com/b/starcitizen
 
 ## 项目声明
 
@@ -16,6 +40,7 @@ This project is unofficial and independent. It is neither endorsed nor supported
 - 只触发游戏当前列出、且官方接口允许的动作。接口未提供的功能，本项目不会自行编造或绕过。
 - 工具、文档和全部功能保持免费。不收费，不设广告、赞助墙、付费捆绑或强制购买。
 - 使用自有名称 SCT / StarCitizenTools。不使用 RSI、CIG 或 Star Citizen 的标志、官方美术或官方名称作为本项目品牌。
+- 关于页展示 RSI 粉丝包中的官方 Star Citizen Made By The Community 社区标，并附上非官方说明和规定的商标声明。该标志不作为 SCT 的品牌。
 - 二次开发或公开分支必须继续标明非官方、独立，并遵守同一套免费与玩家控制要求。分支请使用新的名称，不要使用 Star Citizen SDK 或 Telemetry Viewer 作为分支名。
 - 仓库中随附的 Star Citizen SDK 材料仍受 `vendor/starcitizen-sdk/LICENSE` 约束。SDK 材料的接收者直接从 RSI 获得相应许可。本项目不对这些 RSI 材料另行施加冲突限制。
 
@@ -31,6 +56,7 @@ Star Citizen, Squadron 42, Roberts Space Industries, Cloud Imperium Games 及相
 - 语音输入与回复朗读
 - 无游戏时可用演示模式
 - 玩家开启后，同一局域网内的平板或手机可通过配对码查看遥测并触发当前可用动作
+- 面向手机和平板的 Android APK 即将到来。公开下载开放前，仍可用浏览器打开电脑显示的地址
 
 本项目不能提供官方接口没有给出的信息，例如附近玩家名单、他人锁定状态或未开放的战斗控制。Telemetry API 可能随游戏版本变化。
 
@@ -63,9 +89,9 @@ Star Citizen, Squadron 42, Roberts Space Industries, Cloud Imperium Games 及相
 
 源码仓库公开后，这个更新通道仍然保持公开，已安装的客户端才能继续下载更新。私人仓库里的安装包无法被未登录的客户端直接下载。
 
-平板 APK 目前没有单独的自动更新。平板页面由电脑上的 SCT 通过局域网提供，更新电脑端程序后，平板重新打开即可看到新页面。APK 外壳本身需要重新安装新版本。
+面向手机和平板的 Android APK 即将到来。公开下载开放前，可用手机或平板的浏览器打开电脑显示的地址并配对。APK 目前没有单独的自动更新。页面由电脑上的 SCT 通过局域网提供，更新电脑端程序后，重新打开即可看到新页面。APK 外壳本身需要重新安装新版本。
 
-发布新版本时先提高 `package.json`、`src-tauri/tauri.conf.json` 和 `src-tauri/Cargo.toml` 中的版本号，再运行：
+发布新版本时直接运行下面的命令。脚本会先把版本号升高，否则已安装的旧程序不会更新：
 
 ```powershell
 .\publish-update.ps1 -Notes "更新说明"
@@ -80,7 +106,7 @@ npm install
 npm run tauri dev
 ```
 
-构建电脑端和平板 APK：
+构建电脑端和平板 APK。打包结果统一放到 `release\`：
 
 ```powershell
 .\build.ps1

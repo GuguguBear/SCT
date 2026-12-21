@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://starcitizentools.app/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://starcitizentools.app/" />
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://starcitizentools.app/zh-tw" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://starcitizentools.app/en" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://starcitizentools.app/de" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://starcitizentools.app/ko" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://starcitizentools.app/ja" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://starcitizentools.app/ru" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://starcitizentools.app/" />
+  </url>
+  <url><loc>https://starcitizentools.app/zh-tw</loc></url>
+  <url><loc>https://starcitizentools.app/en</loc></url>
+  <url><loc>https://starcitizentools.app/de</loc></url>
+  <url><loc>https://starcitizentools.app/ko</loc></url>
+  <url><loc>https://starcitizentools.app/ja</loc></url>
+  <url><loc>https://starcitizentools.app/ru</loc></url>
+  <url>
+    <loc>https://starcitizentools.app/guide</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://starcitizentools.app/guide" />
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://starcitizentools.app/zh-tw/guide" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://starcitizentools.app/en/guide" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://starcitizentools.app/de/guide" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://starcitizentools.app/ko/guide" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://starcitizentools.app/ja/guide" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://starcitizentools.app/ru/guide" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://starcitizentools.app/guide" />
+  </url>
+  <url><loc>https://starcitizentools.app/zh-tw/guide</loc></url>
+  <url><loc>https://starcitizentools.app/en/guide</loc></url>
+  <url><loc>https://starcitizentools.app/de/guide</loc></url>
+  <url><loc>https://starcitizentools.app/ko/guide</loc></url>
+  <url><loc>https://starcitizentools.app/ja/guide</loc></url>
+  <url><loc>https://starcitizentools.app/ru/guide</loc></url>
+  <url>
+    <loc>https://starcitizentools.app/about</loc>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://starcitizentools.app/about" />
+    <xhtml:link rel="alternate" hreflang="zh-TW" href="https://starcitizentools.app/zh-tw/about" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://starcitizentools.app/en/about" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://starcitizentools.app/de/about" />
+    <xhtml:link rel="alternate" hreflang="ko" href="https://starcitizentools.app/ko/about" />
+    <xhtml:link rel="alternate" hreflang="ja" href="https://starcitizentools.app/ja/about" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://starcitizentools.app/ru/about" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://starcitizentools.app/about" />
+  </url>
+  <url><loc>https://starcitizentools.app/zh-tw/about</loc></url>
+  <url><loc>https://starcitizentools.app/en/about</loc></url>
+  <url><loc>https://starcitizentools.app/de/about</loc></url>
+  <url><loc>https://starcitizentools.app/ko/about</loc></url>
+  <url><loc>https://starcitizentools.app/ja/about</loc></url>
+  <url><loc>https://starcitizentools.app/ru/about</loc></url>
+</urlset>

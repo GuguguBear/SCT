@@ -3,6 +3,7 @@
 # 用法:
 #   .\publish-update.ps1
 #   .\publish-update.ps1 -Notes "修复覆盖层"
+# 每次发布都会先把版本号升高，否则已安装的旧程序不会更新。
 
 [CmdletBinding()]
 param(
@@ -21,10 +22,28 @@ function Write-Step([string]$Text) {
     Write-Host "==> $Text" -ForegroundColor Cyan
 }
 
+$repo = "GuguguBear/SCT-releases"
+$publishedVersion = ""
+try {
+    $published = Invoke-RestMethod "https://github.com/$repo/releases/latest/download/latest.json"
+    $publishedVersion = [string]$published.version
+} catch {
+    Write-Host "暂时读不到已发布版本，将按本地版本继续检查。" -ForegroundColor Yellow
+}
+
 $conf = Get-Content (Join-Path $Root "src-tauri\tauri.conf.json") -Raw | ConvertFrom-Json
 $version = [string]$conf.version
+if ($publishedVersion) {
+    $localParts = $version.Split(".")
+    $publishedParts = $publishedVersion.Split(".")
+    $localValue = ([int]$localParts[0] * 1000000) + ([int]$localParts[1] * 1000) + [int]$localParts[2]
+    $publishedValue = ([int]$publishedParts[0] * 1000000) + ([int]$publishedParts[1] * 1000) + [int]$publishedParts[2]
+    if ($localValue -le $publishedValue) {
+        Write-Step "已发布版本是 $publishedVersion，先提高版本号"
+        $version = & (Join-Path $Root "bump-version.ps1")
+    }
+}
 $tag = "v$version"
-$repo = "GuguguBear/SCT-releases"
 
 Write-Step "检查 GitHub 登录"
 gh auth status | Out-Host
@@ -63,9 +82,11 @@ if ($LASTEXITCODE -ne 0) {
     throw "编译失败"
 }
 
-$nsis = Get-ChildItem (Join-Path $Root "src-tauri\target\release\bundle\nsis") -Filter "*-setup.exe" | Select-Object -First 1
+$nsis = Get-ChildItem (Join-Path $Root "release") -Filter "*-setup.exe" |
+    Where-Object { $_.Name -like "*_${version}_*" } |
+    Select-Object -First 1
 if (-not $nsis) {
-    throw "没有找到 NSIS 安装包"
+    throw "没有找到 $version 的 NSIS 安装包"
 }
 $sigPath = "$($nsis.FullName).sig"
 if (-not (Test-Path $sigPath)) {
@@ -74,6 +95,13 @@ if (-not (Test-Path $sigPath)) {
 
 $signature = (Get-Content $sigPath -Raw).Trim()
 $assetName = $nsis.Name
+if ($assetName -notlike "*_${version}_*") {
+    throw "安装包 $assetName 与版本 $version 不一致"
+}
+$sigText = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($signature))
+if ($sigText -notmatch [regex]::Escape("file:$assetName") -or $sigText -notmatch [regex]::Escape("version:$version")) {
+    throw "签名文件与 $assetName / $version 不一致"
+}
 $downloadUrl = "https://github.com/$repo/releases/download/$tag/$assetName"
 $latest = [ordered]@{
     version = $version
@@ -86,12 +114,14 @@ $latest = [ordered]@{
         }
     }
 }
-$latestPath = Join-Path $Root "src-tauri\target\release\bundle\latest.json"
+$latestPath = Join-Path $Root "release\latest.json"
 $latestJson = $latest | ConvertTo-Json -Depth 6
 [System.IO.File]::WriteAllText($latestPath, $latestJson, [System.Text.UTF8Encoding]::new($false))
 
 Write-Step "上传 $tag"
-$msi = Get-ChildItem (Join-Path $Root "src-tauri\target\release\bundle\msi") -Filter "*.msi" -ErrorAction SilentlyContinue | Select-Object -First 1
+$msi = Get-ChildItem (Join-Path $Root "release") -Filter "*.msi" -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -like "*_${version}_*" } |
+    Select-Object -First 1
 $assets = @($nsis.FullName, $sigPath, $latestPath)
 if ($msi) { $assets += $msi.FullName }
 
@@ -104,6 +134,16 @@ if ($releaseExists) {
     gh release upload $tag @assets --repo $repo --clobber
 } else {
     gh release create $tag @assets --repo $repo --title "SCT $version" --notes $Notes
+}
+
+Write-Host ""
+$uploaded = Invoke-RestMethod "https://github.com/$repo/releases/latest/download/latest.json"
+if ([string]$uploaded.version -ne $version) {
+    throw "更新通道版本仍是 $($uploaded.version)，不是 $version。旧程序不会更新。"
+}
+$uploadedUrl = [string]$uploaded.platforms.'windows-x86_64'.url
+if ($uploadedUrl -notlike "*_${version}_*") {
+    throw "更新通道安装包地址仍是 $uploadedUrl，不是 $version。旧程序会下到错误的安装包。"
 }
 
 Write-Host ""

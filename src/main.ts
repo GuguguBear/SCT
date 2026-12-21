@@ -1,20 +1,45 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { api, onPending, onTelemetry } from "./api";
-import { actionLabel, categoryLabel, fieldLabel, getLang, LANGS, normalizeLang, setLang, speechLang, t } from "./i18n";
+import { blockBrowserContextMenu } from "./context-menu";
+import { actionLabel, categoryLabel, errorLabel, fieldLabel, getLang, LANGS, normalizeLang, providerLabel, setLang, speechLang, stateLabel, statusLabel, t, valueLabel, zoneLabel } from "./i18n";
+import { applyTheme, normalizeTheme, THEMES } from "./theme";
 import {
   fieldRatio,
   fieldText,
   type PendingAction,
   type AiProvider,
+  type FlightEvent,
+  type FlightSummary,
   type SettingsView,
   type Snapshot,
   type VoiceInfo,
+  type DietAlert,
+  type ThresholdAlert,
 } from "./types";
+import { onDiet, onThreshold } from "./api";
 
-type Page = "dash" | "actions" | "ai" | "settings";
+type Page = "dash" | "actions" | "ai" | "tablet" | "settings";
+type SettingsTab = "link" | "overlay" | "alerts" | "voice" | "ai" | "update" | "about";
+
+const OVERLAY_FIELD_GROUPS = [
+  { id: "flight", fields: ["speed", "alt", "radar_alt", "heading"] },
+  { id: "resources", fields: ["h2_fuel", "qt_fuel", "shields", "hull", "health", "oxygen"] },
+  { id: "faces", fields: ["shield_front", "shield_back", "shield_left", "shield_right"] },
+  { id: "quantum", fields: ["qt_state", "qt_dest", "qt_eta"] },
+  { id: "status", fields: ["master_mode", "gear", "vtol", "doors_open", "doors_lock", "lights", "crime_stat", "g_current"] },
+] as const;
+const DEFAULT_OVERLAY_FIELDS = ["speed", "alt", "heading", "h2_fuel", "qt_fuel", "shields", "hull", "master_mode"];
+const ABOUT_SITES = [
+  { id: "clt", href: "https://spacexmod.com" },
+  { id: "rescue", href: "https://cz.cltbbs.com" },
+  { id: "index", href: "https://sci.cltbbs.com" },
+  { id: "livemap", href: "https://sclmw.cltbbs.com" },
+  { id: "board", href: "https://cltbbs.com/b/starcitizen" },
+] as const;
 
 const app = document.querySelector("#app")!;
 const win = getCurrentWindow();
@@ -25,6 +50,8 @@ let pending: PendingAction | null = null;
 let chatLog: { role: "user" | "assistant"; content: string }[] = [];
 let chatBusy = false;
 let notice = "";
+let noticeKey = "";
+let noticeVars: Record<string, string | number> | undefined;
 let actionFilter = "";
 let voices: VoiceInfo[] = [];
 let voiceFilterZh = "";
@@ -35,7 +62,7 @@ let localModels: string[] = [];
 let cloudModels: string[] = [];
 let localModelStatus = "";
 let cloudModelStatus = "";
-let appVersion = "0.1.0";
+let appVersion = "0.1.10";
 let pendingUpdate: Update | null = null;
 let updateStatus = "";
 let updateBusy = false;
@@ -43,8 +70,33 @@ let modelRefreshTimer = 0;
 let settingsSaveTimer = 0;
 let settingsSaveStatus = "";
 let maximized = false;
+let pointerHeld = false;
+let renderPending = false;
+let pointerTimer = 0;
+let stopBusy = false;
+let awaitingConnect = false;
+let linkWanted = false;
+let shellKey = "";
+let settingsTab: SettingsTab = "link";
+let flightLog: FlightSummary | null = null;
+let flightLogKey = "";
+let thresholdAlert: ThresholdAlert | null = null;
+let dietAlerts: DietAlert[] = [];
 
 const ANN = ["ann_pwr", "ann_wpn", "ann_thr", "ann_shld", "ann_cool", "ann_qdrv", "ann_radr", "ann_prox", "ann_hit", "ann_misl"];
+const STATE_VOICE_IDS = [
+  "gear", "vtol", "transformation", "doors_open", "doors_lock", "lights", "light_amp", "master_mode", "master_spooled",
+  "qt_state", "is_landed", "pwr_all", "pwr_engines", "pwr_weapons", "pwr_shields", "pwr_coolers", "pwr_life_support",
+  "pwr_gravity_gen", "pwr_sensors", "ifcs_coupled", "ifcs_esp", "ifcs_gravity_comp", "ifcs_g_safe", "ifcs_speed_limiter",
+  "ifcs_cruise", "ifcs_prox_assist", "ifcs_stability", "boost_engaged", "armistice_zone", "wpn_gimbal",
+];
+const DEFAULT_STATE_VOICE_ITEMS = STATE_VOICE_IDS.filter((id) => id !== "boost_engaged" && id !== "ifcs_g_safe");
+
+function stateVoiceLabel(id: string) {
+  const key = `voice.state.${id}`;
+  const text = t(key);
+  return text === key ? fieldLabel(id, id) : text;
+}
 
 function statusClass(status?: string) {
   if (status === "connected") return "ok";
@@ -52,36 +104,293 @@ function statusClass(status?: string) {
   return "";
 }
 
+function linkActive() {
+  const status = snapshot?.status;
+  return linkWanted || Boolean(snapshot?.demo) || status === "connected" || status === "connecting" || status === "stale";
+}
+
+function shipReady() {
+  const name = snapshot?.vehicle_name?.trim() ?? "";
+  return snapshot?.game_state !== "menu" && Boolean(name) && name !== "—";
+}
+
+function thresholdStillLow() {
+  if (!settings || snapshot?.status !== "connected") return false;
+  const checks: Array<[string, number, boolean]> = [
+    ["h2_fuel", settings.alert_h2, true],
+    ["qt_fuel", settings.alert_qt, true],
+    ["shields", settings.alert_shields, true],
+    ["hull", settings.alert_hull, true],
+    ["oxygen", settings.alert_oxygen, false],
+  ];
+  const mode = (snapshot?.by_id?.master_mode?.text ?? "").toUpperCase();
+  const qt = (snapshot?.by_id?.qt_state?.text ?? "").toUpperCase();
+  const shieldsOffline = mode === "NAV" || mode === "NAVIGATION" || /TRAVEL|ALIGN|COOLDOWN/.test(qt)
+    || (snapshot?.by_id?.pwr_shields?.text ?? "").toUpperCase() === "OFF";
+  return checks.some(([id, limit, shipOnly]) => {
+    if (shipOnly && !shipReady()) return false;
+    if (id === "shields" && shieldsOffline) return false;
+    if ((id === "h2_fuel" || id === "qt_fuel") && (snapshot?.by_id?.pwr_engines?.text ?? "").toUpperCase() === "OFF") return false;
+    const ratio = fieldRatio(snapshot, id);
+    return ratio != null && ratio <= limit;
+  });
+}
+
+function dietLevel() {
+  if (dietAlerts.some((item) => item.level === "critical")) return "critical";
+  if (dietAlerts.some((item) => item.level === "warn")) return "warn";
+  if (dietAlerts.length) return "notice";
+  return "";
+}
+
+function dietBannerText() {
+  if (!dietAlerts.length) return "";
+  return dietAlerts
+    .map((item) =>
+      t("diet.banner", {
+        name: t(`diet.${item.id}`),
+        level: t(`diet.${item.level}`),
+        pct: Math.round(item.ratio * 100),
+      }),
+    )
+    .join(" · ");
+}
+
+function setNoticeKey(key: string, vars?: Record<string, string | number>) {
+  noticeKey = key;
+  noticeVars = vars;
+  notice = "";
+}
+
+function setNoticeRaw(text: string) {
+  noticeKey = "";
+  noticeVars = undefined;
+  notice = text;
+}
+
+function noticeText() {
+  return noticeKey ? t(noticeKey, noticeVars) : notice;
+}
+
+function noticeIs(...keys: string[]) {
+  return keys.includes(noticeKey);
+}
+
+function thresholdNoticeText() {
+  if (!thresholdAlert) return "";
+  const match = thresholdAlert.en.match(/(\d+)\s*%/) || thresholdAlert.zh.match(/(\d+)\s*%/);
+  return t("threshold.low", {
+    name: fieldLabel(thresholdAlert.id),
+    pct: match?.[1] ?? "",
+  });
+}
+
+function dietTone(id: string) {
+  if (id !== "hunger" && id !== "thirst") return "";
+  const ratio = fieldRatio(snapshot, id);
+  if (ratio == null || !settings?.diet_alert_enabled) return "";
+  if (ratio <= (settings.diet_critical ?? 0.1)) return "critical";
+  if (ratio <= (settings.diet_warn ?? 0.25)) return "warn";
+  if (ratio <= (settings.diet_notice ?? 0.5)) return "notice";
+  return "";
+}
+
+function bannerHtml() {
+  const parts: string[] = [];
+  const noticeLine = noticeText();
+  if (noticeLine) parts.push(`<div class="banner">${noticeLine}</div>`);
+  const thresholdLine = thresholdNoticeText();
+  if (thresholdLine && snapshot?.status === "connected") parts.push(`<div class="banner">${thresholdLine}</div>`);
+  const dietText = dietBannerText();
+  if (dietText && snapshot?.status === "connected") {
+    parts.push(`<div class="banner ${dietLevel()}">${dietText}</div>`);
+  }
+  if (snapshot?.last_error && snapshot.status !== "connected") parts.push(`<div class="banner">${errorLabel(snapshot.last_error)}</div>`);
+  return parts.join("");
+}
+
 function zh(id: string) {
   return fieldLabel(id, snapshot?.by_id?.[id]?.long_label ?? id);
 }
 
 function gauge(id: string) {
-  const value = fieldText(snapshot, id);
+  const value = valueLabel(fieldText(snapshot, id));
   const ratio = fieldRatio(snapshot, id);
   const filled = ratio == null ? 0 : Math.round(ratio * 16);
   const tone = ratio == null ? "" : ratio <= 0.25 ? "crit" : ratio <= 0.5 ? "low" : "";
   const segs = Array.from({ length: 16 }, (_, i) => `<i class="${i < filled ? "on" : ""}"></i>`).join("");
-  return `<div class="panel gauge"><div class="label">${zh(id)}</div><div class="value">${value}</div>${
+  return `<div class="panel gauge" data-gauge="${id}"><div class="label">${zh(id)}</div><div class="value">${value}</div>${
     ratio != null ? `<div class="seg ${tone}">${segs}</div>` : `<div class="rule"></div>`
   }</div>`;
 }
 
 function kv(id: string) {
-  return `<div class="kv"><span class="k">${zh(id)}</span><span class="v">${fieldText(snapshot, id)}</span></div>`;
+  const tone = dietTone(id);
+  return `<div class="kv ${tone}" data-kv="${id}"><span class="k">${zh(id)}</span><span class="v">${valueLabel(fieldText(snapshot, id))}</span></div>`;
 }
 
 function lamp(id: string) {
   const text = fieldText(snapshot, id);
   const cls = /MAJOR|HIT|MISL|CRIT/i.test(text) ? "bad" : /MINOR|FLASH/i.test(text) ? "warn" : /NOMINAL|ON|READY/i.test(text) ? "on" : "";
-  return `<div class="lamp ${cls}"><div class="n">${t(`ann.${id}`)}</div><div class="s">${text}</div></div>`;
+  return `<div class="lamp ${cls}" data-lamp="${id}"><div class="n">${t(`ann.${id}`)}</div><div class="s">${valueLabel(text)}</div></div>`;
+}
+
+function currentShellKey() {
+  const actions = page === "actions" ? (snapshot?.actions ?? []).map((action) => `${action.action_name}:${action.holdable ? 1 : 0}`).join(",") : "";
+  const gauges = ["speed", "alt", "heading", "h2_fuel", "qt_fuel", "shields", "hull", "health"]
+    .map((id) => (fieldRatio(snapshot, id) == null ? "0" : "1"))
+    .join("");
+  return [
+    page,
+    getLang(),
+    snapshot?.demo ? "1" : "0",
+    linkActive() ? "1" : "0",
+    settings?.overlay_enabled ? "1" : "0",
+    pendingUpdate?.version ?? "",
+    snapshot?.contract ? "1" : "0",
+    maximized ? "1" : "0",
+    gauges,
+    actions,
+  ].join("|");
+}
+
+function setLive(selector: string, value: string) {
+  const node = app.querySelector(selector);
+  if (node && node.textContent !== value) node.textContent = value;
+}
+
+function paintLive() {
+  setLive("[data-live='pilot']", snapshot?.player_name ?? "—");
+  setLive("[data-live='ship']", snapshot?.vehicle_name ?? "—");
+  setLive("[data-live='loc']", snapshot?.location_path ?? "—");
+  setLive("[data-live='rail']", `${stateLabel(snapshot?.game_state)} · ${zoneLabel(snapshot?.armistice)} · ${valueLabel(snapshot?.locomotion ?? "—")}`);
+  setLive("[data-live='crew']", `${valueLabel(snapshot?.crew_role ?? "—")} / ${valueLabel(snapshot?.operator_mode ?? "—")}`);
+  setLive("[data-live='ship-meta']", snapshot?.vehicle_name ?? t("dash.noShip"));
+  setLive("[data-live='seat']", `${valueLabel(snapshot?.crew_role ?? "—")} / ${valueLabel(snapshot?.operator_mode ?? "—")}`);
+  const pill = app.querySelector(".status-pill");
+  if (pill) {
+    pill.className = `status-pill ${statusClass(snapshot?.status)}`;
+    pill.textContent = `${snapshot?.demo ? `${t("chrome.demo")} · ` : ""}${statusLabel(snapshot?.status)}`;
+  }
+  app.querySelectorAll<HTMLElement>("[data-gauge]").forEach((panel) => {
+    const id = panel.dataset.gauge ?? "";
+    const value = panel.querySelector(".value");
+    if (value) value.textContent = valueLabel(fieldText(snapshot, id));
+    const ratio = fieldRatio(snapshot, id);
+    const filled = ratio == null ? 0 : Math.round(ratio * 16);
+    const tone = ratio == null ? "" : ratio <= 0.25 ? "crit" : ratio <= 0.5 ? "low" : "";
+    const seg = panel.querySelector(".seg");
+    if (seg) {
+      seg.className = `seg ${tone}`.trim();
+      seg.querySelectorAll("i").forEach((bar, index) => {
+        bar.classList.toggle("on", index < filled);
+      });
+    }
+  });
+  app.querySelectorAll<HTMLElement>("[data-kv]").forEach((row) => {
+    const id = row.dataset.kv ?? "";
+    const value = row.querySelector(".v");
+    if (value) value.textContent = valueLabel(fieldText(snapshot, id));
+    if (id === "hunger" || id === "thirst") row.className = `kv ${dietTone(id)}`.trim();
+  });
+  app.querySelectorAll<HTMLElement>("[data-lamp]").forEach((lampNode) => {
+    const text = fieldText(snapshot, lampNode.dataset.lamp ?? "");
+    const cls = /MAJOR|HIT|MISL|CRIT/i.test(text) ? "bad" : /MINOR|FLASH/i.test(text) ? "warn" : /NOMINAL|ON|READY/i.test(text) ? "on" : "";
+    lampNode.className = `lamp ${cls}`.trim();
+    const state = lampNode.querySelector(".s");
+    if (state) state.textContent = valueLabel(text);
+  });
+  if (snapshot?.contract) {
+    setLive("[data-live='contract-title']", snapshot.contract.title);
+    setLive("[data-live='contract-detail']", `${snapshot.contract.objective} · ${snapshot.contract.completed}/${snapshot.contract.total}`);
+  }
+  const banners = app.querySelector("[data-live='banners']");
+  if (banners) {
+    const html = bannerHtml();
+    if (banners.innerHTML !== html) banners.innerHTML = html;
+  }
+  const link = app.querySelector("#link");
+  if (link) {
+    link.className = `btn ${linkActive() ? "" : "primary"}`.trim();
+    link.textContent = linkActive() ? t("dash.disconnect") : t("dash.connect");
+  }
+}
+
+function refreshTelemetryView() {
+  if ((page === "dash" || page === "actions") && app.querySelector(".shell") && currentShellKey() === shellKey) {
+    paintLive();
+    return;
+  }
+  render();
 }
 
 function panel(title: string, body: string, extra = "") {
   return `<section class="panel"><div class="panel-h"><h2>${title}</h2>${extra}</div><div class="panel-b">${body}</div></section>`;
 }
 
+function overlayFieldPicker(selected: string[]) {
+  const chosen = new Set(selected);
+  return `<div class="overlay-fields">
+    <div class="overlay-field-bar">
+      <span class="muted" id="overlay-field-count">${t("overlay.selected", { n: selected.length })}</span>
+      <div class="toolbar">
+        <button class="btn" type="button" id="overlay-fields-default">${t("overlay.default")}</button>
+        <button class="btn" type="button" id="overlay-fields-all">${t("overlay.all")}</button>
+      </div>
+    </div>
+    ${OVERLAY_FIELD_GROUPS.map((group) => {
+      const on = group.fields.filter((id) => chosen.has(id)).length;
+      return `<section class="overlay-group" data-overlay-group="${group.id}">
+        <div class="overlay-group-h">
+          <label class="check"><input type="checkbox" data-overlay-group-all="${group.id}" ${on === group.fields.length ? "checked" : ""} />${t(`overlay.group.${group.id}`)}</label>
+          <span class="muted">${on}/${group.fields.length}</span>
+        </div>
+        <div class="overlay-chip-grid ${group.id === "faces" ? "faces" : group.id === "quantum" ? "quantum" : ""}">
+          ${group.fields.map((id) => `<label class="overlay-chip"><input type="checkbox" data-overlay-field="${id}" ${chosen.has(id) ? "checked" : ""} /><span>${fieldLabel(id)}</span></label>`).join("")}
+        </div>
+      </section>`;
+    }).join("")}
+  </div>`;
+}
+
+function overlayFieldInputs() {
+  return [...app.querySelectorAll<HTMLInputElement>("[data-overlay-field]")];
+}
+
+function syncOverlayFieldPicker() {
+  const inputs = overlayFieldInputs();
+  if (!inputs.length) return;
+  const selected = inputs.filter((item) => item.checked).length;
+  const count = app.querySelector("#overlay-field-count");
+  if (count) count.textContent = t("overlay.selected", { n: selected });
+  app.querySelectorAll<HTMLElement>("[data-overlay-group]").forEach((group) => {
+    const boxes = [...group.querySelectorAll<HTMLInputElement>("[data-overlay-field]")];
+    const on = boxes.filter((item) => item.checked).length;
+    const all = group.querySelector<HTMLInputElement>("[data-overlay-group-all]");
+    if (all) {
+      all.checked = on === boxes.length && boxes.length > 0;
+      all.indeterminate = on > 0 && on < boxes.length;
+    }
+    const meta = group.querySelector(".overlay-group-h .muted");
+    if (meta) meta.textContent = `${on}/${boxes.length}`;
+  });
+}
+
+function setOverlayFields(ids: string[]) {
+  const chosen = new Set(ids);
+  overlayFieldInputs().forEach((input) => {
+    input.checked = chosen.has(input.dataset.overlayField ?? "");
+  });
+  syncOverlayFieldPicker();
+  scheduleSettingsSave(true);
+}
+
 function render() {
+  if (pointerHeld) {
+    renderPending = true;
+    return;
+  }
+  renderPending = false;
   app.innerHTML = `
     <div class="shell">
       <header class="titlebar" data-tauri-drag-region>
@@ -90,12 +399,12 @@ function render() {
           <span class="sub">STAR CITIZEN TOOLS</span>
         </div>
         <div class="tb-readouts" data-tauri-drag-region>
-          <div class="tb-item"><span class="k">PILOT</span><span class="v">${snapshot?.player_name ?? "—"}</span></div>
-          <div class="tb-item"><span class="k">SHIP</span><span class="v">${snapshot?.vehicle_name ?? "—"}</span></div>
-          <div class="tb-item"><span class="k">LOC</span><span class="v">${snapshot?.location_path ?? "—"}</span></div>
+          <div class="tb-item"><span class="k">${t("chrome.pilot")}</span><span class="v" data-live="pilot">${snapshot?.player_name ?? "—"}</span></div>
+          <div class="tb-item"><span class="k">${t("chrome.ship")}</span><span class="v" data-live="ship">${snapshot?.vehicle_name ?? "—"}</span></div>
+          <div class="tb-item"><span class="k">${t("chrome.loc")}</span><span class="v" data-live="loc">${snapshot?.location_path ?? "—"}</span></div>
         </div>
         <div class="tb-status" data-tauri-drag-region>
-          <div class="status-pill ${statusClass(snapshot?.status)}">${snapshot?.demo ? "DEMO · " : ""}${snapshot?.status ?? "offline"}</div>
+          <div class="status-pill ${statusClass(snapshot?.status)}">${snapshot?.demo ? `${t("chrome.demo")} · ` : ""}${statusLabel(snapshot?.status)}</div>
         </div>
         <div class="win-controls">
           <button id="win-min" title="${t("win.min")}">─</button>
@@ -107,17 +416,19 @@ function render() {
         <button data-page="dash" class="${page === "dash" ? "active" : ""}"><span class="idx">01</span>${t("nav.dash")}</button>
         <button data-page="actions" class="${page === "actions" ? "active" : ""}"><span class="idx">02</span>${t("nav.actions")}</button>
         <button data-page="ai" class="${page === "ai" ? "active" : ""}"><span class="idx">03</span>${t("nav.ai")}</button>
-        <button data-page="settings" class="${page === "settings" ? "active" : ""}"><span class="idx">04</span>${t("nav.settings")}</button>
+        <button data-page="tablet" class="${page === "tablet" ? "active" : ""}"><span class="idx">04</span>${t("nav.tablet")}</button>
+        <button data-page="settings" class="${page === "settings" ? "active" : ""}"><span class="idx">05</span>${t("nav.settings")}</button>
         <div class="grow"></div>
-        <div class="rail-meta" data-tauri-drag-region>${snapshot?.game_state ?? "—"} · ${snapshot?.armistice ? "ARMISTICE" : "OPEN SPACE"} · ${snapshot?.locomotion ?? "—"}</div>
+        <div class="rail-meta" data-tauri-drag-region data-live="rail">${stateLabel(snapshot?.game_state)} · ${zoneLabel(snapshot?.armistice)} · ${valueLabel(snapshot?.locomotion ?? "—")}</div>
       </nav>
       <main class="main">${pageBody()}</main>
       <footer class="foot">
-        <span>UNOFFICIAL COMPANION · LOCAL TELEMETRY</span>
-        <span>${snapshot?.crew_role ?? "—"} / ${snapshot?.operator_mode ?? "—"}</span>
+        <span>${t("chrome.footer")} · <button class="foot-link" id="about-link" type="button">${t("chrome.maker")}</button></span>
+        <span data-live="crew">${valueLabel(snapshot?.crew_role ?? "—")} / ${valueLabel(snapshot?.operator_mode ?? "—")}</span>
       </footer>
     </div>
   `;
+  shellKey = currentShellKey();
   bind();
 }
 
@@ -125,21 +436,22 @@ function pageBody() {
   if (page === "dash") return dashPage();
   if (page === "actions") return actionsPage();
   if (page === "ai") return aiPage();
+  if (page === "tablet") return tabletPage();
   return settingsPage();
 }
 
 function dashPage() {
   return `
     <div class="dash">
-    ${notice || snapshot?.last_error ? `<div>${notice ? `<div class="banner">${notice}</div>` : ""}${snapshot?.last_error ? `<div class="banner">${snapshot.last_error}</div>` : ""}</div>` : `<div></div>`}
-    <div>
+    ${guideBanner()}
+    <div data-live="banners">${bannerHtml()}</div>
+    <div class="cmd-block">
     <div class="cmd">
-      <button class="btn primary" id="connect">${t("dash.connect")}</button>
-      <button class="btn" id="demo">${t("dash.demo")}</button>
-      <button class="btn" id="disconnect">${t("dash.disconnect")}</button>
+      <button class="btn ${linkActive() ? "" : "primary"}" id="link">${linkActive() ? t("dash.disconnect") : t("dash.connect")}</button>
+      ${snapshot?.demo ? `<button class="btn danger" id="demo-stop">${t("dash.stopDemo")}</button>` : `<button class="btn" id="demo">${t("dash.demo")}</button>`}
       <button class="btn" id="overlay">${settings?.overlay_enabled ? t("dash.hudOff") : t("dash.hudOn")}</button>
       ${pendingUpdate ? `<button class="btn primary" id="install-update">${t("dash.install", { version: pendingUpdate.version })}</button>` : ""}
-      <span class="meta">${snapshot?.vehicle_name ?? t("dash.noShip")}</span>
+      <span class="meta" data-live="ship-meta">${snapshot?.vehicle_name ?? t("dash.noShip")}</span>
     </div>
     <div class="grid cols-4">
       ${gauge("speed")}${gauge("alt")}${gauge("heading")}${gauge("h2_fuel")}
@@ -147,38 +459,88 @@ function dashPage() {
     </div>
     </div>
     <div class="sys">
-      ${panel("NAV / QT", `${kv("master_mode")}${kv("qt_state")}${kv("qt_dest")}${kv("qt_eta")}${kv("qt_dist")}${kv("radar_alt")}${kv("gear")}${kv("vtol")}${kv("g_current")}${kv("boost_reserves")}`)}
-      ${panel("SHIP / POWER", `${kv("lights")}${kv("doors_open")}${kv("doors_lock")}${kv("pwr_engines")}${kv("pwr_shields")}${kv("pwr_weapons")}${kv("shield_front")}${kv("shield_back")}${kv("shield_left")}${kv("shield_right")}${kv("wpn_ready_count")}${kv("wpn_decoys")}`)}
+      ${panel(t("panel.nav"), `${kv("master_mode")}${kv("qt_state")}${kv("qt_dest")}${kv("qt_eta")}${kv("qt_dist")}${kv("radar_alt")}${kv("gear")}${kv("vtol")}${kv("g_current")}${kv("boost_reserves")}`)}
+      ${panel(t("panel.ship"), `${kv("lights")}${kv("doors_open")}${kv("doors_lock")}${kv("pwr_engines")}${kv("pwr_shields")}${kv("pwr_weapons")}${kv("shield_front")}${kv("shield_back")}${kv("shield_left")}${kv("shield_right")}${kv("wpn_ready_count")}${kv("wpn_decoys")}`)}
       ${panel(
-        "PILOT / MSN",
+        t("panel.pilot"),
         `${kv("oxygen")}${kv("heart_rate")}${kv("body_temp")}${kv("crime_stat")}${kv("hunger")}${kv("thirst")}
-        <div class="kv"><span class="k">${t("dash.seat")}</span><span class="v">${snapshot?.crew_role ?? "—"} / ${snapshot?.operator_mode ?? "—"}</span></div>
+        <div class="kv"><span class="k">${t("dash.seat")}</span><span class="v" data-live="seat">${valueLabel(snapshot?.crew_role ?? "—")} / ${valueLabel(snapshot?.operator_mode ?? "—")}</span></div>
         ${
           snapshot?.contract
-            ? `<div class="kv"><span class="k">${t("dash.contract")}</span><span class="v">${snapshot.contract.title}</span></div>
-               <div class="muted">${snapshot.contract.objective} · ${snapshot.contract.completed}/${snapshot.contract.total}</div>`
+            ? `<div class="kv"><span class="k">${t("dash.contract")}</span><span class="v" data-live="contract-title">${snapshot.contract.title}</span></div>
+               <div class="muted" data-live="contract-detail">${snapshot.contract.objective} · ${snapshot.contract.completed}/${snapshot.contract.total}</div>`
             : `<div class="muted">${t("dash.noContract")}</div>`
         }`,
       )}
     </div>
-    ${panel("ANNUNCIATOR BUS", `<div class="ann-rail">${ANN.map(lamp).join("")}</div>`)}
+    ${panel(t("panel.ann"), `<div class="ann-rail">${ANN.map(lamp).join("")}</div>`)}
+    ${panel(t("panel.log"), flightPanel())}
     </div>
   `;
+}
+
+function guideBanner() {
+  if (settings?.setup_done) return "";
+  const step = !settings?.passphrase_set
+    ? t("guide.passphrase")
+    : snapshot?.status !== "connected"
+      ? t("guide.connect")
+      : snapshot?.game_state === "menu" || !snapshot?.vehicle_name || snapshot.vehicle_name === "—"
+        ? t("guide.ship")
+        : t("guide.ready");
+  return `<div class="banner guide"><b>${t("guide.title")}</b><div>${step}</div><button class="btn" id="guide-done">${t("guide.done")}</button></div>`;
+}
+
+function flightEventText(event: FlightEvent) {
+  if (event.kind === "start") return t("log.start");
+  if (event.kind === "location") return t("log.location", { name: event.en.replace(/^Arrived at /, "") });
+  if (event.kind === "quantum") return t("log.quantum", { state: valueLabel(event.en.replace(/^Quantum state /, "")) });
+  if (event.kind === "board") return t("log.board", { name: event.en.replace(/^Boarded /, "") });
+  if (event.kind === "landed") return t("log.landed", { state: valueLabel(event.en.replace(/^Landing state /, "")) });
+  if (event.kind === "contract") {
+    const match = event.en.match(/^Contract (\d+)\/(\d+) · (.*)$/);
+    if (match) return t("log.contract", { done: match[1], total: match[2], title: match[3] });
+  }
+  return getLang().startsWith("zh") ? event.zh : event.en;
+}
+
+function flightPanel() {
+  const events = flightLog?.events ?? [];
+  const rows = events.slice(-6).reverse().map((event) => `<div class="kv"><span class="k">${new Date(event.at_ms).toLocaleTimeString()}</span><span class="v">${flightEventText(event)}</span></div>`).join("");
+  return `<div data-live="log">${rows || `<div class="muted">${t("log.empty")}</div>`}</div>
+    <div class="toolbar" style="margin-top:8px;">
+      <button class="btn" id="log-export">${t("log.export")}</button>
+      <button class="btn" id="log-clear">${t("log.clear")}</button>
+    </div>`;
+}
+
+function paintFlightLog() {
+  const host = app.querySelector("[data-live='log']");
+  if (!host) return;
+  const events = flightLog?.events ?? [];
+  const key = `${getLang()}|${events.slice(-6).map((event) => `${event.at_ms}:${event.zh}:${event.en}`).join("|")}`;
+  if (key === flightLogKey && host.childElementCount) return;
+  flightLogKey = key;
+  const rows = events.slice(-6).reverse().map((event) => `<div class="kv"><span class="k">${new Date(event.at_ms).toLocaleTimeString()}</span><span class="v">${flightEventText(event)}</span></div>`).join("");
+  host.innerHTML = rows || `<div class="muted">${t("log.empty")}</div>`;
 }
 
 function actionsPage() {
   const actions = (snapshot?.actions ?? []).filter((action) => {
     const q = actionFilter.trim().toLowerCase();
     if (!q) return true;
-    return `${action.action_name} ${actionLabel(action.action_name)} ${action.category}`.toLowerCase().includes(q);
+    return `${action.action_name} ${actionLabel(action.action_name)} ${action.category} ${categoryLabel(action.category)}`.toLowerCase().includes(q);
   });
   const groups = new Map<string, typeof actions>();
   for (const action of actions) {
     const key = action.category || "other";
     groups.set(key, [...(groups.get(key) ?? []), action]);
   }
-  return panel(
-    "ACTION BUS",
+  const pinned = (settings?.quick_actions ?? []).filter((name) => (snapshot?.actions ?? []).some((action) => action.action_name === name));
+  return `
+    ${pinned.length ? panel(t("panel.quick"), `<div class="actions">${pinned.map((name) => `<button class="btn action-key" data-action="${name}"><span class="name">${actionLabel(name)}</span></button>`).join("")}</div>`) : ""}
+    ${panel(
+    t("panel.actions"),
     `<p class="muted">${t("actions.note")}</p>
      <div class="toolbar" style="margin:8px 0;"><input id="action-filter" placeholder="${t("actions.filter")}" value="${actionFilter}" /></div>
      ${
@@ -191,7 +553,7 @@ function actionsPage() {
              ${list
                .map(
                  (action) =>
-                   `<button class="btn action-key" data-action="${action.action_name}"><span class="name">${actionLabel(action.action_name)}</span><span class="code">${action.action_name}${action.holdable ? ` · ${t("actions.hold")}` : ""}</span></button>`,
+                   `<div class="action-card"><button class="btn action-key" data-action="${action.action_name}"><span class="name">${actionLabel(action.action_name)}</span><span class="code">${action.action_name}${action.holdable ? ` · ${t("actions.hold")}` : ""}</span></button><button class="btn pin" data-pin="${action.action_name}">${(settings?.quick_actions ?? []).includes(action.action_name) ? t("actions.unpin") : t("actions.pin")}</button></div>`,
                )
                .join("")}
            </div>`,
@@ -199,20 +561,21 @@ function actionsPage() {
              .join("")
          : `<div class="muted">${t("actions.empty")}</div>`
      }`,
-  );
+    )}
+  `;
 }
 
 function aiPage() {
   return `
     <div class="chat">
       <div class="toolbar">
-        <h2 style="margin:0;color:var(--accent);letter-spacing:.16em;font-size:12px;">COMMS TERMINAL</h2>
+        <h2 style="margin:0;color:var(--accent);letter-spacing:.16em;font-size:12px;">${t("panel.comms")}</h2>
         <button class="btn" id="clear-chat">${t("ai.clear")}</button>
       </div>
-      <div>
+      <div class="chat-body">
         ${
           pending
-            ? `<div class="panel pending" style="margin-bottom:8px;"><div class="panel-b"><div>${t("ai.pending")}: <b>${pending.action_name}</b></div><div class="muted">${pending.reason}</div><div class="toolbar" style="margin-top:8px;"><button class="btn primary" id="confirm-action">${t("ai.confirm")}</button><button class="btn" id="cancel-action">${t("ai.cancel")}</button></div></div></div>`
+            ? `<div class="panel pending"><div class="panel-b"><div>${t("ai.pending")}: <b>${pending.action_name}</b></div><div class="muted">${pending.reason}</div><div class="toolbar" style="margin-top:8px;"><button class="btn primary" id="confirm-action">${t("ai.confirm")}</button><button class="btn" id="cancel-action">${t("ai.cancel")}</button></div></div></div>`
             : ""
         }
         <div class="messages" id="messages">
@@ -228,170 +591,380 @@ function aiPage() {
   `;
 }
 
-function settingsPage() {
+function tabletPage() {
   const s = settings;
+  const enabled = s?.lan_enabled !== false;
+  const urls = s?.lan_urls ?? [];
   return `
-    <div class="settings-layout">
-      <div class="settings-scroll">
-        <div class="grid cols-2">
-          <div class="stack">
-            ${panel(
-              "LANGUAGE",
-              `<div class="form">
-                <label>${t("settings.language")}
-                  <select id="ui-language">${LANGS.map((item) => `<option value="${item.id}" ${getLang() === item.id ? "selected" : ""}>${item.name}</option>`).join("")}</select>
-                </label>
-              </div>`,
-            )}
-            ${panel(
-              "TABLET / LAN",
-              `<div class="form">
-                <label class="check"><input id="lan-enabled" type="checkbox" ${s?.lan_enabled !== false ? "checked" : ""} />${t("settings.lanEnable")}</label>
-                <label>${t("settings.lanPort")}<input id="lan-port" type="number" min="1024" max="65000" value="${s?.lan_port ?? 29420}" /></label>
-                <label>${t("settings.lanPin")}<input id="lan-pin" inputmode="numeric" maxlength="6" value="${s?.lan_pin ?? ""}" /></label>
-                <p class="muted">${t("settings.lanHelp")}</p>
-                <p class="muted">${(s?.lan_urls ?? []).map((url) => `<a href="${url}" target="_blank" rel="noreferrer">${url}</a>`).join("<br>") || t("settings.lanWait")}</p>
-              </div>`,
-            )}
-            ${panel(
-              "LINK",
-              `<div class="form">
-                <p class="muted">${t("settings.disclaimer")}</p>
-                <label>${t("settings.endpoint")}<input id="endpoint" value="${s?.endpoint ?? "127.0.0.1:2942"}" /></label>
-                <label>${t("settings.passphrase")}<input id="passphrase" type="password" placeholder="${s?.passphrase_set ? t("settings.passSaved") : t("settings.passCopy")}" /></label>
-                <label class="check"><input id="overlay-enabled" type="checkbox" ${s?.overlay_enabled ? "checked" : ""} />${t("settings.overlay")}</label>
-                <label class="check"><input id="overlay-locked" type="checkbox" ${s?.overlay_locked !== false ? "checked" : ""} />${t("settings.overlayLock")}</label>
-                <label>${t("settings.overlayX")}<input id="overlay-x" type="number" value="${s?.overlay_x ?? 24}" /></label>
-                <label>${t("settings.overlayY")}<input id="overlay-y" type="number" value="${s?.overlay_y ?? 24}" /></label>
-                <label>${t("settings.overlayW")}<input id="overlay-width" type="number" min="280" max="900" value="${s?.overlay_width ?? 460}" /></label>
-                <label>${t("settings.overlayH")}<input id="overlay-height" type="number" min="160" max="640" value="${s?.overlay_height ?? 280}" /></label>
-                <div class="toolbar">
-                  <button class="btn" id="overlay-unlock">${t("settings.unlock")}</button>
-                  <button class="btn primary" id="overlay-lock">${t("settings.lock")}</button>
-                </div>
-                <p class="muted">${t("settings.overlayHelp")}</p>
-              </div>`,
-            )}
-            ${panel(
-              "ARRIVAL / THREAT",
-              `<div class="form">
-                <label class="check"><input id="arrival-alert" type="checkbox" ${s?.arrival_alert_enabled ? "checked" : ""} />${t("settings.arrival")}</label>
-                <label class="check"><input id="arrival-voice" type="checkbox" ${s?.arrival_voice_enabled ? "checked" : ""} />${t("settings.arrivalVoice")}</label>
-                <label>${t("settings.arrivalW")} <input id="arrival-width" type="range" min="480" max="1400" step="20" value="${s?.arrival_panel_width ?? 920}" /></label>
-                <label>${t("settings.arrivalH")} <input id="arrival-height" type="range" min="160" max="480" step="10" value="${s?.arrival_panel_height ?? 280}" /></label>
-                <label class="check"><input id="threat-alert" type="checkbox" ${s?.threat_alert_enabled ? "checked" : ""} />${t("settings.threat")}</label>
-                <label class="check"><input id="threat-voice" type="checkbox" ${s?.threat_voice_enabled ? "checked" : ""} />${t("settings.threatVoice")}</label>
-                <label class="check"><input id="state-voice" type="checkbox" ${s?.state_voice_enabled ? "checked" : ""} />${t("settings.stateVoice")}</label>
-                <p class="muted">${t("settings.threatHelp")}</p>
-              </div>`,
-            )}
-            ${panel(
-              "UPDATE",
-              `<div class="form">
-                <p class="muted">${t("settings.updateNow", { version: appVersion })}</p>
-                <label class="check"><input id="auto-update" type="checkbox" ${s?.auto_update_enabled !== false ? "checked" : ""} />${t("settings.autoUpdate")}</label>
-                <div class="toolbar">
-                  <button class="btn" id="check-update">${t("settings.checkUpdate")}</button>
-                  <button class="btn primary" id="install-update" ${pendingUpdate ? "" : "disabled"}>${t("settings.installUpdate")}</button>
-                  <span class="muted" id="update-status">${updateStatus || (pendingUpdate ? t("update.found", { version: pendingUpdate.version }) : t("settings.notChecked"))}</span>
-                </div>
-              </div>`,
-            )}
-          </div>
-          <div class="stack">
-            ${panel(
-              "VOICE",
-              `<div class="form">
-                <label>${t("settings.voiceMode")}
-                  <select id="voice-mode">
-                    <option value="both" ${s?.arrival_voice_mode === "both" ? "selected" : ""}>${t("settings.voiceBoth")}</option>
-                    <option value="zh" ${s?.arrival_voice_mode === "zh" ? "selected" : ""}>${t("settings.voiceZh")}</option>
-                    <option value="en" ${s?.arrival_voice_mode === "en" ? "selected" : ""}>${t("settings.voiceEn")}</option>
-                  </select>
-                </label>
-                <label>${t("settings.searchZh")}<input id="voice-filter-zh" value="${voiceFilterZh}" /></label>
-                <label>${t("settings.voiceZhLabel")}<select id="voice-zh">${voiceOptions("zh", s?.arrival_voice_zh, voiceFilterZh)}</select></label>
-                <label>${t("settings.searchEn")}<input id="voice-filter-en" value="${voiceFilterEn}" /></label>
-                <label>${t("settings.voiceEnLabel")}<select id="voice-en">${voiceOptions("en", s?.arrival_voice_en, voiceFilterEn)}</select></label>
-                <div class="toolbar">
-                  <button class="btn" id="refresh-voices">${t("settings.refreshVoices")}</button>
-                  <span class="muted" id="voice-status">${voiceStatus || t("settings.voiceCount", { count: voices.length })}</span>
-                </div>
-                <label>${t("settings.voiceProfile")}
-                  <select id="voice-profile">
-                    <option value="ai" ${s?.voice_profile !== "raw" ? "selected" : ""}>${t("settings.voiceAi")}</option>
-                    <option value="raw" ${s?.voice_profile === "raw" ? "selected" : ""}>${t("settings.voiceRaw")}</option>
-                  </select>
-                </label>
-                <label>${t("settings.emotion")}<select id="voice-style">${styleOptions(s?.arrival_voice_zh, s?.arrival_voice_en, s?.voice_style)}</select></label>
-                <label>${t("settings.pitch")} <input id="voice-pitch" type="range" min="-20" max="20" step="1" value="${s?.voice_pitch ?? 0}" /></label>
-                <label>${t("settings.blendZh")}<select id="voice-blend-zh">${blendOptions("zh", s?.voice_blend_zh)}</select></label>
-                <label>${t("settings.blendEn")}<select id="voice-blend-en">${blendOptions("en", s?.voice_blend_en)}</select></label>
-                <label>${t("settings.blend")} <input id="voice-blend" type="range" min="0" max="0.85" step="0.05" value="${s?.voice_blend ?? 0}" /></label>
-                <label>${t("settings.fx")} <input id="voice-fx" type="range" min="0" max="1" step="0.05" value="${s?.voice_fx ?? 0.62}" /></label>
-                <label>${t("settings.chorus")} <input id="voice-chorus" type="range" min="0" max="2" step="0.05" value="${s?.voice_chorus ?? 1}" /></label>
-                <label>${t("settings.metal")} <input id="voice-metal" type="range" min="0" max="2" step="0.05" value="${s?.voice_metal ?? 1}" /></label>
-                <label>${t("settings.cabin")} <input id="voice-cabin" type="range" min="0" max="2" step="0.05" value="${s?.voice_cabin ?? 1}" /></label>
-                <label>${t("settings.bright")} <input id="voice-bright" type="range" min="0" max="1" step="0.05" value="${s?.voice_bright ?? 0.55}" /></label>
-                <label>${t("settings.rate")} <input id="voice-rate" type="range" min="0.6" max="1.6" step="0.1" value="${s?.arrival_voice_rate ?? 1}" /></label>
-                <label>${t("settings.volume")} <input id="voice-volume" type="range" min="0.2" max="1" step="0.05" value="${s?.arrival_voice_volume ?? 1}" /></label>
-                <div class="toolbar">
-                  <button class="btn" id="preview-zh">${t("settings.previewZh")}</button>
-                  <button class="btn" id="preview-en">${t("settings.previewEn")}</button>
-                </div>
-                <p class="muted">${t("settings.voiceHelp")}</p>
-              </div>`,
-            )}
-            ${panel(
-              "AI LINK",
-              `<div class="form">
-                <label>${t("settings.mode")}
-                  <select id="ai-mode">
-                    <option value="local" ${s?.ai_mode === "local" ? "selected" : ""}>${t("settings.local")}</option>
-                    <option value="cloud" ${s?.ai_mode === "cloud" ? "selected" : ""}>${t("settings.cloud")}</option>
-                  </select>
-                </label>
-                ${s?.ai_mode === "cloud" ? `
-                <label>${t("settings.cloudProvider")}
-                  <select id="cloud-provider">${providerOptions(false, s?.cloud_provider ?? "openai")}</select>
-                </label>
-                <label>${t("settings.cloudUrl")}<input id="cloud-url" value="${s?.cloud_base_url ?? ""}" /></label>
-                <label>${t("settings.cloudModel")}
-                  <select id="cloud-model">${modelOptions(cloudModels, s?.cloud_model)}</select>
-                </label>
-                <div class="toolbar">
-                  <button class="btn" id="refresh-cloud-models">${t("settings.refreshCloud")}</button>
-                  <span class="muted" id="cloud-model-status">${cloudModelStatus}</span>
-                </div>
-                <label>${t("settings.apiKey")}<input id="cloud-key" type="password" placeholder="${s?.cloud_api_key_set ? t("settings.keySaved") : "sk-..."}" /></label>
-                <label class="check"><input id="share-cloud" type="checkbox" ${s?.share_telemetry_with_cloud ? "checked" : ""} />${t("settings.share")}</label>
-                ` : `
-                <label>${t("settings.localProvider")}
-                  <select id="local-provider">${providerOptions(true, detectLocalProvider(s?.local_base_url))}</select>
-                </label>
-                <label>${t("settings.localUrl")}<input id="local-url" value="${s?.local_base_url ?? ""}" /></label>
-                <label>${t("settings.localModel")}
-                  <select id="local-model">${modelOptions(localModels, s?.local_model)}</select>
-                </label>
-                <div class="toolbar">
-                  <button class="btn" id="refresh-local-models">${t("settings.refreshLocal")}</button>
-                  <span class="muted" id="local-model-status">${localModelStatus}</span>
-                </div>
-                `}
-                <label class="check"><input id="voice-enabled" type="checkbox" ${s?.voice_enabled ? "checked" : ""} />${t("settings.voiceIn")}</label>
-                <label class="check"><input id="speak-replies" type="checkbox" ${s?.speak_replies ? "checked" : ""} />${t("settings.speak")}</label>
-                <p class="muted">${s?.ai_mode === "cloud" ? t("settings.cloudOnly") : t("settings.localOnly")}</p>
-              </div>`,
-            )}
-          </div>
+    <div class="tablet-page">
+      <div class="tablet-head">
+        <div>
+          <h2>${t("tablet.title")}</h2>
+          <p class="muted">${t("settings.lanHelp")}</p>
+        </div>
+        <div class="tablet-head-meta">
+          <span class="status-pill ${enabled ? "ok" : ""}">${enabled ? t("tablet.on") : t("tablet.off")}</span>
+          <span class="muted settings-save" id="settings-save-status">${settingsSaveStatus || t("settings.autosave")}</span>
         </div>
       </div>
-      <div class="settings-save"><span class="muted" id="settings-save-status">${settingsSaveStatus || t("settings.autosave")}</span></div>
+      <div class="tablet-grid">
+        ${panel(
+          t("tablet.connect"),
+          `<div class="form">
+            <label class="check"><input id="lan-enabled" type="checkbox" ${enabled ? "checked" : ""} />${t("settings.lanEnable")}</label>
+            <label>${t("settings.lanPort")}<input id="lan-port" type="number" min="1024" max="65000" value="${s?.lan_port ?? 29420}" /></label>
+            <label>${t("settings.lanPin")}
+              <div class="copy-row">
+                <input id="lan-pin" inputmode="numeric" maxlength="6" value="${s?.lan_pin ?? ""}" />
+                <button class="btn" type="button" id="copy-pin" data-copy="${escapeHtml(s?.lan_pin ?? "")}">${t("tablet.copy")}</button>
+              </div>
+            </label>
+            <p class="muted">${t("tablet.pinHelp")}</p>
+          </div>`,
+        )}
+        ${panel(
+          t("tablet.addresses"),
+          `<div class="tablet-urls" id="tablet-urls">${tabletUrlList(urls)}</div>
+           <p class="muted">${t("tablet.urlHelp")}</p>`,
+        )}
+      </div>
     </div>
   `;
 }
 
+function tabletUrlList(urls: string[]) {
+  if (!urls.length) return `<p class="muted">${t("settings.lanWait")}</p>`;
+  return urls
+    .map(
+      (url) => `
+        <div class="copy-row">
+          <code>${escapeHtml(url)}</code>
+          <button class="btn" type="button" data-copy="${escapeHtml(url)}">${t("tablet.copy")}</button>
+        </div>`,
+    )
+    .join("");
+}
+
+function settingsPage() {
+  return `
+    <div class="settings-layout">
+      <div class="settings-tabs">
+        ${(["link", "overlay", "alerts", "voice", "ai", "update", "about"] as SettingsTab[]).map((tab) => `<button class="btn ${settingsTab === tab ? "primary" : ""}" data-settings-tab="${tab}">${t(`settings.tab.${tab}`)}</button>`).join("")}
+        ${settingsTab === "about" ? "" : `<span class="muted settings-save" id="settings-save-status">${settingsSaveStatus || t("settings.autosave")}</span>`}
+      </div>
+      <div class="settings-scroll">${settingsPane()}</div>
+    </div>
+  `;
+}
+
+function settingsPane() {
+  const s = settings;
+  if (settingsTab === "overlay") {
+    return `<div class="settings-pane cols">
+      ${panel(
+        t("panel.overlayPlace"),
+        `<div class="form">
+          <label class="check"><input id="overlay-enabled" type="checkbox" ${s?.overlay_enabled ? "checked" : ""} />${t("settings.overlay")}</label>
+          <label class="check"><input id="overlay-locked" type="checkbox" ${s?.overlay_locked !== false ? "checked" : ""} />${t("settings.overlayLock")}</label>
+          <label>${t("settings.overlayX")}<input id="overlay-x" type="number" value="${s?.overlay_x ?? 24}" /></label>
+          <label>${t("settings.overlayY")}<input id="overlay-y" type="number" value="${s?.overlay_y ?? 24}" /></label>
+          <label>${t("settings.overlayW")}<input id="overlay-width" type="number" min="280" max="900" value="${s?.overlay_width ?? 460}" /></label>
+          <label>${t("settings.overlayH")}<input id="overlay-height" type="number" min="160" max="640" value="${s?.overlay_height ?? 280}" /></label>
+          <div class="toolbar">
+            <button class="btn" id="overlay-unlock">${t("settings.unlock")}</button>
+            <button class="btn primary" id="overlay-lock">${t("settings.lock")}</button>
+          </div>
+          <label>${t("settings.hudOpacity")} <input id="hud-opacity" type="range" min="0.25" max="1" step="0.05" value="${s?.hud_opacity ?? 1}" data-range-pct /> <span data-range-value>${pctText(s?.hud_opacity ?? 1)}</span></label>
+          <div class="toolbar">
+            <button class="btn" id="hud-layout-start">${t("settings.hudLayout")}</button>
+            <button class="btn primary" id="hud-layout-done">${t("settings.hudLayoutDone")}</button>
+          </div>
+          <p class="muted">${t("settings.hudLayoutHelp")}</p>
+          <p class="muted">${t("settings.overlayHelp")}</p>
+        </div>`,
+      )}
+      ${panel(
+        t("panel.overlayFields"),
+        overlayFieldPicker(s?.overlay_fields ?? DEFAULT_OVERLAY_FIELDS),
+      )}
+    </div>`;
+  }
+  if (settingsTab === "alerts") {
+    return `<div class="settings-pane cols">
+      ${panel(
+        t("panel.arrival"),
+        `<div class="form">
+          <label class="check"><input id="arrival-alert" type="checkbox" ${s?.arrival_alert_enabled ? "checked" : ""} />${t("settings.arrival")}</label>
+          <label>${t("settings.arrivalW")} <input id="arrival-width" type="range" min="480" max="1400" step="20" value="${s?.arrival_panel_width ?? 920}" /></label>
+          <label>${t("settings.arrivalH")} <input id="arrival-height" type="range" min="160" max="480" step="10" value="${s?.arrival_panel_height ?? 280}" /></label>
+          <label class="check"><input id="threat-alert" type="checkbox" ${s?.threat_alert_enabled ? "checked" : ""} />${t("settings.threat")}</label>
+          <label class="check"><input id="board-alert" type="checkbox" ${s?.board_alert_enabled !== false ? "checked" : ""} />${t("settings.board")}</label>
+          <label class="check"><input id="door-alert" type="checkbox" ${s?.door_alert_enabled !== false ? "checked" : ""} />${t("settings.doorAlert")}</label>
+          <p class="muted">${t("settings.threatHelp")}</p>
+          <p class="muted">${t("settings.voiceOnVoiceTab")}</p>
+        </div>`,
+      )}
+      ${panel(
+        t("settings.tab.alerts"),
+        `<div class="form">
+          <label class="check"><input id="threshold-alert" type="checkbox" ${s?.threshold_alert_enabled !== false ? "checked" : ""} />${t("settings.threshold")}</label>
+          <label>${t("settings.alertH2")} <input id="alert-h2" type="range" min="0.05" max="0.8" step="0.05" value="${s?.alert_h2 ?? 0.25}" data-range-pct /> <span data-range-value>${pctText(s?.alert_h2 ?? 0.25)}</span></label>
+          <label>${t("settings.alertQt")} <input id="alert-qt" type="range" min="0.05" max="0.8" step="0.05" value="${s?.alert_qt ?? 0.2}" data-range-pct /> <span data-range-value>${pctText(s?.alert_qt ?? 0.2)}</span></label>
+          <label>${t("settings.alertShields")} <input id="alert-shields" type="range" min="0.05" max="0.8" step="0.05" value="${s?.alert_shields ?? 0.25}" data-range-pct /> <span data-range-value>${pctText(s?.alert_shields ?? 0.25)}</span></label>
+          <label>${t("settings.alertHull")} <input id="alert-hull" type="range" min="0.05" max="0.8" step="0.05" value="${s?.alert_hull ?? 0.3}" data-range-pct /> <span data-range-value>${pctText(s?.alert_hull ?? 0.3)}</span></label>
+          <label>${t("settings.alertOxygen")} <input id="alert-oxygen" type="range" min="0.05" max="0.8" step="0.05" value="${s?.alert_oxygen ?? 0.25}" data-range-pct /> <span data-range-value>${pctText(s?.alert_oxygen ?? 0.25)}</span></label>
+          <label class="check"><input id="diet-alert" type="checkbox" ${s?.diet_alert_enabled !== false ? "checked" : ""} />${t("settings.diet")}</label>
+          <label>${t("settings.dietNotice")} <input id="diet-notice" type="range" min="0.2" max="0.9" step="0.05" value="${s?.diet_notice ?? 0.5}" data-range-pct /> <span data-range-value>${pctText(s?.diet_notice ?? 0.5)}</span></label>
+          <label>${t("settings.dietWarn")} <input id="diet-warn" type="range" min="0.1" max="0.7" step="0.05" value="${s?.diet_warn ?? 0.25}" data-range-pct /> <span data-range-value>${pctText(s?.diet_warn ?? 0.25)}</span></label>
+          <label>${t("settings.dietCritical")} <input id="diet-critical" type="range" min="0.05" max="0.4" step="0.05" value="${s?.diet_critical ?? 0.1}" data-range-pct /> <span data-range-value>${pctText(s?.diet_critical ?? 0.1)}</span></label>
+          <p class="muted">${t("settings.dietHelp")}</p>
+        </div>`,
+      )}
+    </div>`;
+  }
+  if (settingsTab === "voice") {
+    const enabledItems = new Set(s?.state_voice_items ?? DEFAULT_STATE_VOICE_ITEMS);
+    const rawVoice = s?.voice_profile === "raw";
+    const blendOff = !s?.voice_blend_zh && !s?.voice_blend_en;
+    return `<div class="settings-pane voice-settings">
+      ${panel(
+        t("settings.voiceSwitches"),
+        `<div class="form">
+          <div class="voice-switch-grid voice-switch-grid-main">
+            <label class="check"><input id="arrival-voice" type="checkbox" ${s?.arrival_voice_enabled ? "checked" : ""} />${t("settings.arrivalVoice")}</label>
+            <label class="check"><input id="board-voice" type="checkbox" ${s?.board_voice_enabled !== false ? "checked" : ""} />${t("settings.boardVoice")}</label>
+            <label class="check"><input id="threat-voice" type="checkbox" ${s?.threat_voice_enabled ? "checked" : ""} />${t("settings.threatVoice")}</label>
+            <label class="check"><input id="threshold-voice" type="checkbox" ${s?.threshold_voice_enabled !== false ? "checked" : ""} />${t("settings.thresholdVoice")}</label>
+            <label class="check"><input id="diet-voice" type="checkbox" ${s?.diet_voice_enabled !== false ? "checked" : ""} />${t("settings.dietVoice")}</label>
+            <label class="check"><input id="speak-replies" type="checkbox" ${s?.speak_replies ? "checked" : ""} />${t("settings.speak")}</label>
+            <label class="check"><input id="state-voice" type="checkbox" ${s?.state_voice_enabled ? "checked" : ""} />${t("settings.stateVoice")}</label>
+          </div>
+          <p class="muted">${t("settings.voiceStateHelp")}</p>
+          <div class="voice-switch-grid">
+            ${STATE_VOICE_IDS.map((id) => `<label class="check"><input type="checkbox" data-state-voice="${id}" ${enabledItems.has(id) ? "checked" : ""} ${s?.state_voice_enabled === false ? "disabled" : ""} />${stateVoiceLabel(id)}</label>`).join("")}
+          </div>
+        </div>`,
+      )}
+      ${panel(
+      t("panel.voice"),
+      `<div class="voice-board">
+        <div class="voice-toolbar">
+          <label>${t("settings.voiceMode")}
+            <select id="voice-mode">
+              <option value="both" ${s?.arrival_voice_mode === "both" ? "selected" : ""}>${t("settings.voiceBoth")}</option>
+              <option value="zh" ${s?.arrival_voice_mode === "zh" ? "selected" : ""}>${t("settings.voiceZh")}</option>
+              <option value="en" ${s?.arrival_voice_mode === "en" ? "selected" : ""}>${t("settings.voiceEn")}</option>
+            </select>
+          </label>
+          <div class="toolbar">
+            <button class="btn" id="refresh-voices">${t("settings.refreshVoices")}</button>
+            <span class="muted" id="voice-status">${voiceStatus || t("settings.voiceCount", { count: voices.length })}</span>
+            <button class="btn" id="preview-zh">${t("settings.previewZh")}</button>
+            <button class="btn" id="preview-en">${t("settings.previewEn")}</button>
+          </div>
+        </div>
+        <div class="voice-picks">
+          <div class="voice-card">
+            <label>${t("settings.voiceZhLabel")}<select id="voice-zh">${voiceOptions("zh", s?.arrival_voice_zh, voiceFilterZh)}</select></label>
+            <input id="voice-filter-zh" value="${voiceFilterZh}" placeholder="${t("settings.searchZh")}" aria-label="${t("settings.searchZh")}" />
+          </div>
+          <div class="voice-card">
+            <label>${t("settings.voiceEnLabel")}<select id="voice-en">${voiceOptions("en", s?.arrival_voice_en, voiceFilterEn)}</select></label>
+            <input id="voice-filter-en" value="${voiceFilterEn}" placeholder="${t("settings.searchEn")}" aria-label="${t("settings.searchEn")}" />
+          </div>
+        </div>
+        <section class="voice-block">
+          <div class="group-title">${t("settings.voiceTone")}</div>
+          <div class="voice-pair">
+            <label>${t("settings.voiceProfile")}
+              <select id="voice-profile">
+                <option value="ai" ${rawVoice ? "" : "selected"}>${t("settings.voiceAi")}</option>
+                <option value="raw" ${rawVoice ? "selected" : ""}>${t("settings.voiceRaw")}</option>
+              </select>
+            </label>
+            <label>${t("settings.emotion")}<select id="voice-style">${styleOptions(s?.arrival_voice_zh, s?.arrival_voice_en, s?.voice_style)}</select></label>
+          </div>
+          ${voiceSlider("voice-pitch", t("settings.pitch"), -20, 20, 1, s?.voice_pitch ?? 0, "pitch")}
+        </section>
+        <section class="voice-block">
+          <div class="group-title">${t("settings.voiceMix")}</div>
+          <div class="voice-pair">
+            <label>${t("settings.blendZh")}<select id="voice-blend-zh">${blendOptions("zh", s?.voice_blend_zh)}</select></label>
+            <label>${t("settings.blendEn")}<select id="voice-blend-en">${blendOptions("en", s?.voice_blend_en)}</select></label>
+          </div>
+          ${voiceSlider("voice-blend", t("settings.blend"), 0, 0.85, 0.05, s?.voice_blend ?? 0, "pct", blendOff)}
+        </section>
+        <section class="voice-block">
+          <div class="group-title">${t("settings.voicePlay")}</div>
+          <div class="voice-sliders">
+            ${voiceSlider("voice-rate", t("settings.rate"), 0.6, 1.6, 0.1, s?.arrival_voice_rate ?? 1, "rate")}
+            ${voiceSlider("voice-volume", t("settings.volume"), 0.2, 1, 0.05, s?.arrival_voice_volume ?? 1, "pct")}
+          </div>
+        </section>
+        <section class="voice-block ${rawVoice ? "is-raw" : ""}" id="voice-fx-block">
+          <div class="group-title">${t("settings.voiceFxGroup")}</div>
+          <p class="muted voice-fx-note">${t("settings.voiceFxRaw")}</p>
+          <div class="voice-sliders">
+            ${voiceSlider("voice-fx", t("settings.fx"), 0, 1, 0.05, s?.voice_fx ?? 0.62, "pct")}
+            ${voiceSlider("voice-chorus", t("settings.chorus"), 0, 2, 0.05, s?.voice_chorus ?? 1, "level")}
+            ${voiceSlider("voice-metal", t("settings.metal"), 0, 2, 0.05, s?.voice_metal ?? 1, "level")}
+            ${voiceSlider("voice-cabin", t("settings.cabin"), 0, 2, 0.05, s?.voice_cabin ?? 1, "level")}
+            ${voiceSlider("voice-bright", t("settings.bright"), 0, 1, 0.05, s?.voice_bright ?? 0.55, "pct")}
+          </div>
+        </section>
+        <p class="muted">${t("settings.voiceHelp")}</p>
+      </div>`,
+    )}
+    </div>`;
+  }
+  if (settingsTab === "ai") {
+    return `<div class="settings-pane">${panel(
+      t("panel.ai"),
+      `<div class="form">
+        <label>${t("settings.mode")}
+          <select id="ai-mode">
+            <option value="local" ${s?.ai_mode === "local" ? "selected" : ""}>${t("settings.local")}</option>
+            <option value="cloud" ${s?.ai_mode === "cloud" ? "selected" : ""}>${t("settings.cloud")}</option>
+          </select>
+        </label>
+        ${s?.ai_mode === "cloud" ? `
+        <label>${t("settings.cloudProvider")}
+          <select id="cloud-provider">${providerOptions(false, s?.cloud_provider ?? "openai")}</select>
+        </label>
+        <label>${t("settings.cloudUrl")}<input id="cloud-url" value="${s?.cloud_base_url ?? ""}" /></label>
+        <label>${t("settings.cloudModel")}
+          <select id="cloud-model">${modelOptions(cloudModels, s?.cloud_model)}</select>
+        </label>
+        <div class="toolbar">
+          <button class="btn" id="refresh-cloud-models">${t("settings.refreshCloud")}</button>
+          <span class="muted" id="cloud-model-status">${cloudModelStatus}</span>
+        </div>
+        <label>${t("settings.apiKey")}<input id="cloud-key" type="password" placeholder="${s?.cloud_api_key_set ? t("settings.keySaved") : "sk-..."}" /></label>
+        <label class="check"><input id="share-cloud" type="checkbox" ${s?.share_telemetry_with_cloud ? "checked" : ""} />${t("settings.share")}</label>
+        ` : `
+        <label>${t("settings.localProvider")}
+          <select id="local-provider">${providerOptions(true, detectLocalProvider(s?.local_base_url))}</select>
+        </label>
+        <label>${t("settings.localUrl")}<input id="local-url" value="${s?.local_base_url ?? ""}" /></label>
+        <label>${t("settings.localModel")}
+          <select id="local-model">${modelOptions(localModels, s?.local_model)}</select>
+        </label>
+        <div class="toolbar">
+          <button class="btn" id="refresh-local-models">${t("settings.refreshLocal")}</button>
+          <span class="muted" id="local-model-status">${localModelStatus}</span>
+        </div>
+        `}
+        <label class="check"><input id="voice-enabled" type="checkbox" ${s?.voice_enabled ? "checked" : ""} />${t("settings.voiceMaster")}</label>
+        <p class="muted">${t("settings.voiceOnVoiceTab")}</p>
+        <p class="muted">${s?.ai_mode === "cloud" ? t("settings.cloudOnly") : t("settings.localOnly")}</p>
+      </div>`,
+    )}</div>`;
+  }
+  if (settingsTab === "about") {
+    return `<div class="settings-pane cols">
+      ${panel(
+        t("panel.about"),
+        `<div class="form">
+          <p class="muted">${t("about.lead")}</p>
+          <p class="muted">${t("settings.maker")} <a href="https://discord.com/invite/nK3shTrhx4" class="about-link" data-url="https://discord.com/invite/nK3shTrhx4" target="_blank" rel="noreferrer">${t("settings.discord")}</a></p>
+          <p class="muted">${t("about.sitesLead")}</p>
+          <div class="about-fankit">
+            <img class="about-mark about-mark-light" src="/fankit/MadeByTheCommunity_White.png" alt="${t("about.communityAlt")}" />
+            <img class="about-mark about-mark-dark" src="/fankit/MadeByTheCommunity_Black.png" alt="${t("about.communityAlt")}" />
+            <p class="about-notice">${t("about.unofficial")}</p>
+            <p class="about-notice">${t("about.trademark")}</p>
+            <p class="about-notice"><a href="https://robertsspaceindustries.com" class="about-link" data-url="https://robertsspaceindustries.com" target="_blank" rel="noreferrer">${t("about.official")}</a></p>
+          </div>
+        </div>`,
+      )}
+      ${panel(
+        t("about.sitesTitle"),
+        `<div class="about-sites">${ABOUT_SITES.map((site) => `<a class="about-site about-link" href="${site.href}" data-url="${site.href}" target="_blank" rel="noreferrer"><b>${t(`about.site.${site.id}`)}</b><span>${t(`about.site.${site.id}Body`)}</span><small>${site.href.replace(/^https:\/\//, "")}</small></a>`).join("")}</div>`,
+      )}
+    </div>`;
+  }
+  if (settingsTab === "update") {
+    return `<div class="settings-pane">${panel(
+      t("panel.update"),
+      `<div class="form">
+        <p class="muted">${t("settings.updateNow", { version: appVersion })}</p>
+        <label class="check"><input id="auto-update" type="checkbox" ${s?.auto_update_enabled !== false ? "checked" : ""} />${t("settings.autoUpdate")}</label>
+        <div class="toolbar">
+          <button class="btn" id="check-update">${t("settings.checkUpdate")}</button>
+          <button class="btn primary" id="install-update" ${pendingUpdate ? "" : "disabled"}>${t("settings.installUpdate")}</button>
+          <span class="muted" id="update-status">${updateStatus || (pendingUpdate ? t("update.found", { version: pendingUpdate.version }) : t("settings.notChecked"))}</span>
+        </div>
+      </div>`,
+    )}</div>`;
+  }
+  return `<div class="settings-pane cols">
+    ${panel(
+      t("panel.language"),
+      `<div class="form">
+        <label>${t("settings.language")}
+          <select id="ui-language">${LANGS.map((item) => `<option value="${item.id}" ${getLang() === item.id ? "selected" : ""}>${item.name}</option>`).join("")}</select>
+        </label>
+        <label>${t("settings.theme")}
+          <select id="ui-theme">${THEMES.map((item) => `<option value="${item}" ${normalizeTheme(settings?.ui_theme) === item ? "selected" : ""}>${t(`theme.${item}`)}</option>`).join("")}</select>
+        </label>
+        <p class="muted">${t("settings.themeHelp")}</p>
+      </div>`,
+    )}
+    ${panel(
+      t("panel.link"),
+      `<div class="form">
+        <p class="muted">${t("settings.disclaimer")}</p>
+        <p class="muted">${t("settings.maker")} <a href="https://discord.com/invite/nK3shTrhx4" id="discord-link" target="_blank" rel="noreferrer">${t("settings.discord")}</a></p>
+        <label>${t("settings.endpoint")}<input id="endpoint" value="${s?.endpoint ?? "127.0.0.1:2942"}" /></label>
+        <label>${t("settings.passphrase")}<input id="passphrase" type="password" placeholder="${s?.passphrase_set ? t("settings.passSaved") : t("settings.passCopy")}" /></label>
+        <label class="check"><input id="auto-reconnect" type="checkbox" ${s?.auto_reconnect !== false ? "checked" : ""} />${t("settings.autoReconnect")}</label>
+      </div>`,
+    )}
+  </div>`;
+}
+
+function pctText(value: number) {
+  return `${Math.round(value * 100)}%`;
+}
+
+function rangeText(kind: string, value: number) {
+  if (kind === "pitch") return `${value > 0 ? "+" : ""}${Math.round(value)}`;
+  if (kind === "rate") return `${value.toFixed(1)}×`;
+  if (kind === "level") return value.toFixed(2);
+  return pctText(value);
+}
+
+function voiceSlider(id: string, label: string, min: number, max: number, step: number, value: number, kind: string, disabled = false) {
+  return `<label class="voice-slider"><span>${label}</span><input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${value}" data-range-show="${kind}" ${disabled ? "disabled" : ""} /><b data-range-value>${rangeText(kind, value)}</b></label>`;
+}
+
+function syncRanges() {
+  app.querySelectorAll<HTMLInputElement>('input[type="range"]').forEach((input) => {
+    const min = Number(input.min || 0);
+    const max = Number(input.max || 100);
+    const span = max - min || 1;
+    const pct = ((Number(input.value) - min) / span) * 100;
+    input.style.setProperty("--pct", `${pct}%`);
+    const valueNode = input.parentElement?.querySelector("[data-range-value]");
+    if (!valueNode) return;
+    if (input.hasAttribute("data-range-pct")) valueNode.textContent = pctText(Number(input.value));
+    else if (input.dataset.rangeShow) valueNode.textContent = rangeText(input.dataset.rangeShow, Number(input.value));
+  });
+}
+
+function syncVoiceUi() {
+  const raw = app.querySelector<HTMLSelectElement>("#voice-profile")?.value === "raw";
+  app.querySelector("#voice-fx-block")?.classList.toggle("is-raw", raw);
+  const blendOff = !app.querySelector<HTMLSelectElement>("#voice-blend-zh")?.value && !app.querySelector<HTMLSelectElement>("#voice-blend-en")?.value;
+  const blend = app.querySelector<HTMLInputElement>("#voice-blend");
+  if (blend) blend.disabled = blendOff;
+}
+
 function bind() {
+  syncRanges();
+  app.querySelectorAll<HTMLInputElement>('input[type="range"]').forEach((input) => {
+    input.addEventListener("input", () => syncRanges());
+  });
   app.querySelector("#win-min")?.addEventListener("click", () => win.minimize());
   app.querySelector("#win-max")?.addEventListener("click", async () => {
     await win.toggleMaximize();
@@ -405,35 +978,65 @@ function bind() {
     maximized = await win.isMaximized();
     render();
   });
+  app.querySelectorAll<HTMLButtonElement>("[data-settings-tab]").forEach((btn) => {
+    btn.onclick = () => {
+      settingsTab = (btn.dataset.settingsTab as SettingsTab) || "link";
+      render();
+    };
+  });
+  app.querySelector("#guide-done")?.addEventListener("click", async () => {
+    settings = await api.saveSettings({ setup_done: true });
+    render();
+  });
+  app.querySelector("#log-export")?.addEventListener("click", async () => {
+    try {
+      const path = await api.exportFlightLog();
+      setNoticeKey("log.exported", { path });
+    } catch (err) {
+      setNoticeRaw(errorLabel(String(err)));
+    }
+    render();
+  });
+  app.querySelector("#log-clear")?.addEventListener("click", async () => {
+    await api.clearFlightLog();
+    flightLog = await api.getFlightLog();
+    render();
+  });
+  app.querySelectorAll<HTMLButtonElement>("[data-pin]").forEach((btn) => {
+    btn.onclick = async () => {
+      const name = btn.dataset.pin ?? "";
+      const current = new Set(settings?.quick_actions ?? []);
+      if (current.has(name)) current.delete(name);
+      else current.add(name);
+      settings = await api.saveSettings({ quick_actions: [...current] });
+      render();
+    };
+  });
   app.querySelectorAll<HTMLButtonElement>("[data-page]").forEach((btn) => {
     btn.onclick = () => {
       page = btn.dataset.page as Page;
       render();
     };
   });
-  app.querySelector("#connect")?.addEventListener("click", async () => {
-    try {
-      await api.connectGame();
-      notice = "正在连接游戏…";
-    } catch (err) {
-      notice = String(err);
-      if (String(err).includes("口令")) page = "settings";
-    }
-    render();
+  app.querySelector("#link")?.addEventListener("pointerdown", (event) => {
+    if ((event as PointerEvent).button !== 0) return;
+    event.preventDefault();
+    void toggleLink();
   });
   app.querySelector("#demo")?.addEventListener("click", async () => {
     try {
       await api.startDemo();
-      notice = "演示航线已启动。约 16 秒后抵达奥丽莎港，期间会循环起落架、舱门锁和威胁告警。";
+      linkWanted = true;
+      setNoticeKey("dash.demoStarted");
     } catch (err) {
-      notice = String(err);
+      setNoticeRaw(errorLabel(String(err)));
     }
     render();
   });
-  app.querySelector("#disconnect")?.addEventListener("click", async () => {
-    await api.disconnect();
-    notice = "已断开。";
-    render();
+  app.querySelector("#demo-stop")?.addEventListener("pointerdown", (event) => {
+    if ((event as PointerEvent).button !== 0 || stopBusy) return;
+    event.preventDefault();
+    void stopDemo();
   });
   app.querySelector("#overlay")?.addEventListener("click", async () => {
     const next = !(settings?.overlay_enabled ?? false);
@@ -444,9 +1047,9 @@ function bind() {
   app.querySelectorAll<HTMLButtonElement>("[data-action]").forEach((btn) => {
     btn.onclick = async () => {
       try {
-        notice = await api.triggerAction(btn.dataset.action!);
+        setNoticeRaw(errorLabel(await api.triggerAction(btn.dataset.action!)));
       } catch (err) {
-        notice = String(err);
+        setNoticeRaw(errorLabel(String(err)));
       }
       page = "dash";
       render();
@@ -471,10 +1074,10 @@ function bind() {
   });
   app.querySelector("#confirm-action")?.addEventListener("click", async () => {
     try {
-      notice = await api.confirmPending();
-      chatLog.push({ role: "assistant", content: `已执行：${notice}` });
+      setNoticeRaw(errorLabel(await api.confirmPending()));
+      chatLog.push({ role: "assistant", content: t("ai.executed", { result: noticeText() }) });
     } catch (err) {
-      notice = String(err);
+      setNoticeRaw(errorLabel(String(err)));
     }
     pending = null;
     render();
@@ -505,13 +1108,51 @@ function bind() {
     scheduleSettingsSave(true);
     refreshLocalModels();
   });
+  app.querySelector("#discord-link")?.addEventListener("click", (event) => {
+    event.preventDefault();
+    openUrl("https://discord.com/invite/nK3shTrhx4").catch(() => undefined);
+  });
+  app.querySelector("#about-link")?.addEventListener("click", () => {
+    page = "settings";
+    settingsTab = "about";
+    render();
+  });
+  app.querySelectorAll<HTMLAnchorElement>(".about-link").forEach((link) => {
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      const url = link.dataset.url;
+      if (url) openUrl(url).catch(() => undefined);
+    });
+  });
   app.querySelector("#ui-language")?.addEventListener("change", () => {
     const lang = normalizeLang(app.querySelector<HTMLSelectElement>("#ui-language")?.value);
     setLang(lang);
+    settingsSaveStatus = "";
+    voiceStatus = "";
+    localModelStatus = "";
+    cloudModelStatus = "";
+    if (pendingUpdate) updateStatus = t("update.found", { version: pendingUpdate.version });
+    else if (updateStatus) updateStatus = "";
     scheduleSettingsSave(true);
     render();
   });
-  if (page === "settings") {
+  app.querySelector("#ui-theme")?.addEventListener("change", () => {
+    const theme = normalizeTheme(app.querySelector<HTMLSelectElement>("#ui-theme")?.value);
+    applyTheme(theme);
+    if (settings) settings.ui_theme = theme;
+    scheduleSettingsSave(true);
+  });
+  app.querySelectorAll<HTMLButtonElement>("[data-copy]").forEach((btn) => {
+    btn.onclick = async () => {
+      const value = btn.id === "copy-pin" ? (app.querySelector<HTMLInputElement>("#lan-pin")?.value ?? "") : (btn.dataset.copy ?? "");
+      const ok = await copyText(value);
+      btn.textContent = ok ? t("tablet.copied") : t("tablet.copyFail");
+      window.setTimeout(() => {
+        btn.textContent = t("tablet.copy");
+      }, 1200);
+    };
+  });
+  if (page === "settings" || page === "tablet") {
     bindSettingsAutosave();
     refreshAiCatalog().catch(() => undefined);
     window.clearTimeout(modelRefreshTimer);
@@ -519,14 +1160,42 @@ function bind() {
       if (page === "settings") refreshAiCatalog().catch(() => undefined);
     }, 5 * 60 * 1000);
   }
+  app.querySelector("#overlay-fields-default")?.addEventListener("click", () => setOverlayFields(DEFAULT_OVERLAY_FIELDS));
+  app.querySelector("#overlay-fields-all")?.addEventListener("click", () => {
+    setOverlayFields(OVERLAY_FIELD_GROUPS.flatMap((group) => [...group.fields]));
+  });
+  app.querySelectorAll<HTMLInputElement>("[data-overlay-group-all]").forEach((input) => {
+    input.addEventListener("change", () => {
+      const group = input.closest("[data-overlay-group]");
+      group?.querySelectorAll<HTMLInputElement>("[data-overlay-field]").forEach((box) => {
+        box.checked = input.checked;
+      });
+      syncOverlayFieldPicker();
+    });
+  });
+  app.querySelectorAll<HTMLInputElement>("[data-overlay-field]").forEach((input) => {
+    input.addEventListener("change", () => syncOverlayFieldPicker());
+  });
+  syncOverlayFieldPicker();
   app.querySelector("#overlay-unlock")?.addEventListener("click", async () => {
     settings = await api.unlockOverlay();
-    notice = t("notice.unlocked");
+    setNoticeKey("notice.unlocked");
+    render();
+  });
+  app.querySelector("#hud-layout-start")?.addEventListener("click", async () => {
+    await api.startHudLayout();
+    setNoticeKey("settings.hudLayoutHelp");
+    render();
+  });
+  app.querySelector("#hud-layout-done")?.addEventListener("click", async () => {
+    await api.finishHudLayout();
+    settings = await api.getSettings();
+    setNoticeKey("settings.hudLayoutSaved");
     render();
   });
   app.querySelector("#overlay-lock")?.addEventListener("click", async () => {
     settings = await api.lockOverlay();
-    notice = t("notice.locked");
+    setNoticeKey("notice.locked");
     page = "dash";
     render();
   });
@@ -549,6 +1218,10 @@ function bind() {
   });
   app.querySelector("#voice-zh")?.addEventListener("change", () => refreshStyleSelect());
   app.querySelector("#voice-en")?.addEventListener("change", () => refreshStyleSelect());
+  app.querySelector("#voice-profile")?.addEventListener("change", () => syncVoiceUi());
+  app.querySelector("#voice-blend-zh")?.addEventListener("change", () => syncVoiceUi());
+  app.querySelector("#voice-blend-en")?.addEventListener("change", () => syncVoiceUi());
+  syncVoiceUi();
 }
 
 async function refreshVoices() {
@@ -589,16 +1262,16 @@ function detectLocalProvider(url?: string) {
 
 function providerOptions(local: boolean, selected?: string) {
   const list = aiProviders.filter((item) => (local ? item.local || item.id === "custom" : !item.local));
-  if (!list.length) return `<option value="${selected ?? ""}">${selected ?? "加载中"}</option>`;
+  if (!list.length) return `<option value="${selected ?? ""}">${selected ?? t("models.loading")}</option>`;
   return list
-    .map((item) => `<option value="${item.id}" ${item.id === selected ? "selected" : ""}>${item.name}</option>`)
+    .map((item) => `<option value="${item.id}" ${item.id === selected ? "selected" : ""}>${providerLabel(item.id, item.name)}</option>`)
     .join("");
 }
 
 function modelOptions(models: string[], selected?: string) {
   const list = [...models];
   if (selected && !list.includes(selected)) list.unshift(selected);
-  if (!list.length) return `<option value="${selected ?? ""}">${selected || "正在拉取模型"}</option>`;
+  if (!list.length) return `<option value="${selected ?? ""}">${selected || t("models.fetching")}</option>`;
   return list
     .map((item) => `<option value="${item}" ${item === selected ? "selected" : ""}>${item}</option>`)
     .join("");
@@ -620,10 +1293,10 @@ async function refreshLocalModels() {
   try {
     const result = await api.listAiModels(provider, url);
     localModels = result.models;
-    localModelStatus = result.message;
+    localModelStatus = errorLabel(result.message);
     fillSelect("local-model", modelOptions(localModels, settings?.local_model), app.querySelector<HTMLSelectElement>("#local-model")?.value || settings?.local_model);
   } catch (err) {
-    localModelStatus = String(err);
+    localModelStatus = errorLabel(String(err));
   }
   const next = app.querySelector("#local-model-status");
   if (next) next.textContent = localModelStatus;
@@ -639,10 +1312,10 @@ async function refreshCloudModels() {
   try {
     const result = await api.listAiModels(provider, url, key);
     cloudModels = result.models;
-    cloudModelStatus = result.message;
+    cloudModelStatus = errorLabel(result.message);
     fillSelect("cloud-model", modelOptions(cloudModels, settings?.cloud_model), app.querySelector<HTMLSelectElement>("#cloud-model")?.value || settings?.cloud_model);
   } catch (err) {
-    cloudModelStatus = String(err);
+    cloudModelStatus = errorLabel(String(err));
   }
   const next = app.querySelector("#cloud-model-status");
   if (next) next.textContent = cloudModelStatus;
@@ -683,10 +1356,10 @@ function switchAiMode() {
 
 function voiceOptions(lang: "zh" | "en", selected?: string, filter = "") {
   const list = filteredVoices(lang, filter);
-  if (!list.length) return `<option value="">未找到${lang === "zh" ? "中文" : "英文"}语音</option>`;
+  if (!list.length) return `<option value="">${t("voice.none", { lang: lang === "zh" ? t("voice.zh") : t("voice.en") })}</option>`;
   const groups = new Map<string, VoiceInfo[]>();
   for (const voice of list) {
-    const key = voice.engine === "neural" ? `神经 · ${voice.lang}` : voice.engine === "onecore" ? "系统 OneCore" : "系统 Desktop";
+    const key = voice.engine === "neural" ? t("voice.neural", { lang: voice.lang }) : voice.engine === "onecore" ? t("voice.onecore") : t("voice.desktop");
     const bucket = groups.get(key) ?? [];
     bucket.push(voice);
     groups.set(key, bucket);
@@ -714,7 +1387,7 @@ function filteredVoices(lang: "zh" | "en", filter: string) {
 }
 
 function blendOptions(lang: "zh" | "en", selected?: string) {
-  const none = `<option value="" ${!selected ? "selected" : ""}>不混合</option>`;
+  const none = `<option value="" ${!selected ? "selected" : ""}>${t("voice.noBlend")}</option>`;
   return none + voiceOptions(lang, selected, lang === "zh" ? voiceFilterZh : voiceFilterEn);
 }
 
@@ -725,29 +1398,8 @@ function styleOptions(zhId?: string, enId?: string, selected?: string) {
     for (const style of voice?.styles ?? []) styles.add(style);
   }
   const current = selected || "auto";
-  const labels: Record<string, string> = {
-    auto: "跟随场景自动",
-    calm: "平静",
-    assistant: "助理",
-    gentle: "温和",
-    cheerful: "轻快",
-    chat: "闲聊",
-    serious: "严肃",
-    fearful: "紧张",
-    sad: "低沉",
-    angry: "强硬",
-    friendly: "友好",
-    narration: "叙述",
-    newscast: "播报",
-    customerservice: "客服",
-    whisper: "耳语",
-    whispering: "耳语",
-    affectionate: "柔和",
-    hopeful: "期待",
-    sports: "激情",
-  };
   return ["auto", ...styles]
-    .map((style) => `<option value="${style}" ${style === current ? "selected" : ""}>${labels[style] ?? style}</option>`)
+    .map((style) => `<option value="${style}" ${style === current ? "selected" : ""}>${t(`style.${style}`) === `style.${style}` ? style : t(`style.${style}`)}</option>`)
     .join("");
 }
 
@@ -755,64 +1407,101 @@ function settingsPatch() {
   const val = (id: string) => app.querySelector<HTMLInputElement | HTMLSelectElement>(`#${id}`)?.value ?? "";
   const checked = (id: string) => app.querySelector<HTMLInputElement>(`#${id}`)?.checked ?? false;
   const present = (id: string) => Boolean(app.querySelector(`#${id}`));
+  const text = (id: string, fallback: string) => (present(id) ? val(id) : fallback);
+  const flag = (id: string, fallback: boolean) => (present(id) ? checked(id) : fallback);
+  const num = (id: string, fallback: number) => {
+    if (!present(id)) return fallback;
+    const parsed = Number(val(id));
+    return Number.isFinite(parsed) ? parsed : fallback;
+  };
   return {
-    endpoint: val("endpoint"),
-    passphrase: val("passphrase"),
-    ai_mode: val("ai-mode") || settings?.ai_mode || "local",
-    local_base_url: present("local-url") ? val("local-url") : settings?.local_base_url ?? "",
-    local_model: present("local-model") ? val("local-model") : settings?.local_model ?? "",
-    cloud_provider: present("cloud-provider") ? val("cloud-provider") || "openai" : settings?.cloud_provider ?? "openai",
-    cloud_base_url: present("cloud-url") ? val("cloud-url") : settings?.cloud_base_url ?? "",
-    cloud_model: present("cloud-model") ? val("cloud-model") : settings?.cloud_model ?? "",
+    endpoint: text("endpoint", settings?.endpoint ?? "127.0.0.1:2942"),
+    passphrase: present("passphrase") ? val("passphrase") : "",
+    ai_mode: text("ai-mode", settings?.ai_mode ?? "local") || "local",
+    local_base_url: text("local-url", settings?.local_base_url ?? ""),
+    local_model: text("local-model", settings?.local_model ?? ""),
+    cloud_provider: text("cloud-provider", settings?.cloud_provider ?? "openai") || "openai",
+    cloud_base_url: text("cloud-url", settings?.cloud_base_url ?? ""),
+    cloud_model: text("cloud-model", settings?.cloud_model ?? ""),
     cloud_api_key: present("cloud-key") ? val("cloud-key") : "",
-    share_telemetry_with_cloud: present("share-cloud") ? checked("share-cloud") : settings?.share_telemetry_with_cloud ?? false,
-    voice_enabled: checked("voice-enabled"),
-    speak_replies: checked("speak-replies"),
-    overlay_enabled: present("overlay-enabled") ? checked("overlay-enabled") : settings?.overlay_enabled ?? false,
-    overlay_locked: present("overlay-locked") ? checked("overlay-locked") : settings?.overlay_locked ?? true,
-    overlay_click_through: present("overlay-locked") ? checked("overlay-locked") : settings?.overlay_locked ?? true,
-    overlay_x: present("overlay-x") ? Number(val("overlay-x") || settings?.overlay_x || 24) : settings?.overlay_x ?? 24,
-    overlay_y: present("overlay-y") ? Number(val("overlay-y") || settings?.overlay_y || 24) : settings?.overlay_y ?? 24,
-    overlay_width: present("overlay-width") ? Number(val("overlay-width") || settings?.overlay_width || 460) : settings?.overlay_width ?? 460,
-    overlay_height: present("overlay-height") ? Number(val("overlay-height") || settings?.overlay_height || 280) : settings?.overlay_height ?? 280,
-    arrival_alert_enabled: checked("arrival-alert"),
-    arrival_voice_enabled: checked("arrival-voice"),
-    arrival_voice_mode: val("voice-mode"),
-    arrival_voice_zh: val("voice-zh"),
-    arrival_voice_en: val("voice-en"),
-    arrival_voice_rate: Number(val("voice-rate") || 1),
-    arrival_voice_volume: Number(val("voice-volume") || 1),
-    voice_profile: val("voice-profile") || "ai",
-    voice_fx: Number(val("voice-fx") || 0.62),
-    voice_pitch: Number(val("voice-pitch") || 0),
-    voice_style: val("voice-style") || "auto",
-    voice_blend_zh: val("voice-blend-zh"),
-    voice_blend_en: val("voice-blend-en"),
-    voice_blend: Number(val("voice-blend") || 0),
-    voice_chorus: Number(val("voice-chorus") === "" ? 1 : val("voice-chorus")),
-    voice_metal: Number(val("voice-metal") === "" ? 1 : val("voice-metal")),
-    voice_cabin: Number(val("voice-cabin") === "" ? 1 : val("voice-cabin")),
-    voice_bright: Number(val("voice-bright") === "" ? 0.55 : val("voice-bright")),
-    arrival_panel_width: Number(val("arrival-width") || 920),
-    arrival_panel_height: Number(val("arrival-height") || 280),
-    threat_alert_enabled: checked("threat-alert"),
-    threat_voice_enabled: checked("threat-voice"),
-    state_voice_enabled: checked("state-voice"),
-    auto_update_enabled: checked("auto-update"),
-    lan_enabled: present("lan-enabled") ? checked("lan-enabled") : settings?.lan_enabled ?? true,
-    lan_port: present("lan-port") ? Number(val("lan-port") || settings?.lan_port || 29420) : settings?.lan_port ?? 29420,
-    lan_pin: present("lan-pin") ? val("lan-pin") : settings?.lan_pin ?? "",
-    ui_language: present("ui-language") ? val("ui-language") : settings?.ui_language ?? getLang(),
+    share_telemetry_with_cloud: flag("share-cloud", settings?.share_telemetry_with_cloud ?? false),
+    voice_enabled: flag("voice-enabled", settings?.voice_enabled ?? false),
+    speak_replies: flag("speak-replies", settings?.speak_replies ?? false),
+    overlay_enabled: flag("overlay-enabled", settings?.overlay_enabled ?? false),
+    overlay_locked: flag("overlay-locked", settings?.overlay_locked ?? true),
+    overlay_click_through: flag("overlay-locked", settings?.overlay_locked ?? true),
+    overlay_x: num("overlay-x", settings?.overlay_x ?? 24),
+    overlay_y: num("overlay-y", settings?.overlay_y ?? 24),
+    overlay_width: num("overlay-width", settings?.overlay_width ?? 460),
+    overlay_height: num("overlay-height", settings?.overlay_height ?? 280),
+    hud_opacity: num("hud-opacity", settings?.hud_opacity ?? 1),
+    arrival_alert_enabled: flag("arrival-alert", settings?.arrival_alert_enabled ?? false),
+    arrival_voice_enabled: flag("arrival-voice", settings?.arrival_voice_enabled ?? false),
+    arrival_voice_mode: text("voice-mode", settings?.arrival_voice_mode ?? "both") || "both",
+    arrival_voice_zh: text("voice-zh", settings?.arrival_voice_zh ?? ""),
+    arrival_voice_en: text("voice-en", settings?.arrival_voice_en ?? ""),
+    arrival_voice_rate: num("voice-rate", settings?.arrival_voice_rate ?? 1),
+    arrival_voice_volume: num("voice-volume", settings?.arrival_voice_volume ?? 1),
+    voice_profile: text("voice-profile", settings?.voice_profile ?? "ai") || "ai",
+    voice_fx: num("voice-fx", settings?.voice_fx ?? 0.62),
+    voice_pitch: num("voice-pitch", settings?.voice_pitch ?? 0),
+    voice_style: text("voice-style", settings?.voice_style ?? "auto") || "auto",
+    voice_blend_zh: text("voice-blend-zh", settings?.voice_blend_zh ?? ""),
+    voice_blend_en: text("voice-blend-en", settings?.voice_blend_en ?? ""),
+    voice_blend: num("voice-blend", settings?.voice_blend ?? 0),
+    voice_chorus: num("voice-chorus", settings?.voice_chorus ?? 1),
+    voice_metal: num("voice-metal", settings?.voice_metal ?? 1),
+    voice_cabin: num("voice-cabin", settings?.voice_cabin ?? 1),
+    voice_bright: num("voice-bright", settings?.voice_bright ?? 0.55),
+    arrival_panel_width: num("arrival-width", settings?.arrival_panel_width ?? 920),
+    arrival_panel_height: num("arrival-height", settings?.arrival_panel_height ?? 280),
+    threat_alert_enabled: flag("threat-alert", settings?.threat_alert_enabled ?? false),
+    threat_voice_enabled: flag("threat-voice", settings?.threat_voice_enabled ?? false),
+    state_voice_enabled: flag("state-voice", settings?.state_voice_enabled ?? false),
+    state_voice_items: app.querySelector("[data-state-voice]")
+      ? [...app.querySelectorAll<HTMLInputElement>("[data-state-voice]")].filter((item) => item.checked).map((item) => item.dataset.stateVoice ?? "")
+      : settings?.state_voice_items ?? DEFAULT_STATE_VOICE_ITEMS,
+    board_alert_enabled: flag("board-alert", settings?.board_alert_enabled ?? true),
+    board_voice_enabled: flag("board-voice", settings?.board_voice_enabled ?? true),
+    door_alert_enabled: flag("door-alert", settings?.door_alert_enabled ?? true),
+    auto_update_enabled: flag("auto-update", settings?.auto_update_enabled ?? true),
+    lan_enabled: flag("lan-enabled", settings?.lan_enabled ?? false),
+    lan_port: num("lan-port", settings?.lan_port ?? 29420),
+    lan_pin: text("lan-pin", settings?.lan_pin ?? ""),
+    ui_language: text("ui-language", settings?.ui_language ?? getLang()),
+    ui_theme: text("ui-theme", settings?.ui_theme ?? "bridge"),
+    auto_reconnect: flag("auto-reconnect", settings?.auto_reconnect ?? true),
+    overlay_fields: app.querySelector("[data-overlay-field]")
+      ? [...app.querySelectorAll<HTMLInputElement>("[data-overlay-field]")].filter((item) => item.checked).map((item) => item.dataset.overlayField ?? "")
+      : settings?.overlay_fields ?? [],
+    threshold_alert_enabled: flag("threshold-alert", settings?.threshold_alert_enabled ?? true),
+    threshold_voice_enabled: flag("threshold-voice", settings?.threshold_voice_enabled ?? true),
+    alert_h2: num("alert-h2", settings?.alert_h2 ?? 0.25),
+    alert_qt: num("alert-qt", settings?.alert_qt ?? 0.2),
+    alert_shields: num("alert-shields", settings?.alert_shields ?? 0.25),
+    alert_hull: num("alert-hull", settings?.alert_hull ?? 0.3),
+    alert_oxygen: num("alert-oxygen", settings?.alert_oxygen ?? 0.25),
+    diet_alert_enabled: flag("diet-alert", settings?.diet_alert_enabled ?? true),
+    diet_voice_enabled: flag("diet-voice", settings?.diet_voice_enabled ?? true),
+    diet_notice: num("diet-notice", settings?.diet_notice ?? 0.5),
+    diet_warn: num("diet-warn", settings?.diet_warn ?? 0.25),
+    diet_critical: num("diet-critical", settings?.diet_critical ?? 0.1),
   };
 }
 
 function bindSettingsAutosave() {
-  const root = app.querySelector(".settings-scroll");
+  const root = app.querySelector(".settings-scroll") ?? app.querySelector(".tablet-page");
   if (!root) return;
   root.addEventListener("change", (event) => {
     const target = event.target as HTMLElement | null;
     if (!target || target.id.startsWith("voice-filter")) return;
     if (target.id === "ai-mode") return;
+    if (target.id === "state-voice") {
+      const on = (target as HTMLInputElement).checked;
+      root.querySelectorAll<HTMLInputElement>("[data-state-voice]").forEach((input) => {
+        input.disabled = !on;
+      });
+    }
     scheduleSettingsSave(true);
   });
   root.addEventListener("input", (event) => {
@@ -825,7 +1514,7 @@ function bindSettingsAutosave() {
 }
 
 function scheduleSettingsSave(immediate: boolean) {
-  if (page !== "settings") return;
+  if (page !== "settings" && page !== "tablet") return;
   window.clearTimeout(settingsSaveTimer);
   settingsSaveStatus = t("settings.saving");
   updateSettingsSaveStatus();
@@ -843,10 +1532,56 @@ function updateSettingsSaveStatus() {
 }
 
 async function saveSettingsQuiet() {
-  if (page !== "settings" || !app.querySelector("#endpoint")) return;
+  if (page !== "settings" && page !== "tablet") return;
   settings = await api.saveSettings(settingsPatch());
   settingsSaveStatus = t("settings.saved");
   updateSettingsSaveStatus();
+  if (page === "tablet") {
+    const list = app.querySelector("#tablet-urls");
+    if (list) list.innerHTML = tabletUrlList(settings.lan_urls ?? []);
+    app.querySelectorAll<HTMLButtonElement>("#tablet-urls [data-copy]").forEach((btn) => {
+      btn.onclick = async () => {
+        const value = btn.dataset.copy ?? "";
+        const ok = await copyText(value);
+        btn.textContent = ok ? t("tablet.copied") : t("tablet.copyFail");
+        window.setTimeout(() => {
+          btn.textContent = t("tablet.copy");
+        }, 1200);
+      };
+    });
+    const pinBtn = app.querySelector<HTMLButtonElement>("#copy-pin");
+    if (pinBtn) pinBtn.dataset.copy = settings.lan_pin ?? "";
+    const pill = app.querySelector(".tablet-head .status-pill");
+    if (pill) {
+      const enabled = settings.lan_enabled !== false;
+      pill.className = `status-pill ${enabled ? "ok" : ""}`;
+      pill.textContent = enabled ? t("tablet.on") : t("tablet.off");
+    }
+  }
+}
+
+async function copyText(value: string) {
+  if (!value) return false;
+  try {
+    await navigator.clipboard.writeText(value);
+    return true;
+  } catch {
+    try {
+      await api.copyClipboard(value);
+      return true;
+    } catch {
+      const area = document.createElement("textarea");
+      area.value = value;
+      area.setAttribute("readonly", "true");
+      area.style.position = "fixed";
+      area.style.left = "-9999px";
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand("copy");
+      area.remove();
+      return ok;
+    }
+  }
 }
 
 async function sendChat() {
@@ -854,15 +1589,16 @@ async function sendChat() {
   const text = input?.value.trim();
   if (!text || chatBusy) return;
   chatBusy = true;
-  chatLog.push({ role: "user", content: text });
+    chatLog.push({ role: "user", content: text });
+  if (input) input.value = "";
   render();
   try {
     const result = await api.aiChat(text);
-    chatLog.push({ role: "assistant", content: result.reply });
+    chatLog.push({ role: "assistant", content: errorLabel(result.reply) });
     pending = result.pending_action;
-    if (settings?.speak_replies) speak(result.reply);
+    if (settings?.speak_replies) speak(errorLabel(result.reply));
   } catch (err) {
-    chatLog.push({ role: "assistant", content: String(err) });
+    chatLog.push({ role: "assistant", content: errorLabel(String(err)) });
   }
   chatBusy = false;
   render();
@@ -870,7 +1606,7 @@ async function sendChat() {
 
 function startVoice() {
   if (!settings?.voice_enabled) {
-    notice = t("ai.needVoice");
+    setNoticeKey("ai.needVoice");
     page = "settings";
     render();
     return;
@@ -888,6 +1624,10 @@ function startVoice() {
     const input = app.querySelector<HTMLInputElement>("#chat-input");
     if (input) input.value = text;
     sendChat();
+  };
+  rec.onerror = () => {
+    chatLog.push({ role: "assistant", content: t("ai.speechFail") });
+    render();
   };
   rec.start();
 }
@@ -916,15 +1656,15 @@ async function checkForUpdate(manual: boolean) {
     pendingUpdate = update;
     if (update) {
       updateStatus = t("update.found", { version: update.version });
-      notice = t("notice.update", { version: update.version });
+      setNoticeKey("notice.update", { version: update.version });
     } else {
       updateStatus = t("update.latest");
-      if (manual) notice = t("notice.latest");
+      if (manual) setNoticeKey("notice.latest");
     }
   } catch (err) {
     pendingUpdate = null;
     updateStatus = t("update.fail", { error: String(err) });
-    if (manual) notice = updateStatus;
+    if (manual) setNoticeRaw(updateStatus);
   }
   updateBusy = false;
   render();
@@ -934,7 +1674,7 @@ async function installUpdate() {
   if (!pendingUpdate || updateBusy) return;
   updateBusy = true;
   updateStatus = t("update.installing");
-  notice = updateStatus;
+  setNoticeRaw(updateStatus);
   render();
   try {
     await pendingUpdate.downloadAndInstall();
@@ -944,22 +1684,126 @@ async function installUpdate() {
   } catch (err) {
     updateBusy = false;
     updateStatus = t("update.installFail", { error: String(err) });
-    notice = updateStatus;
+    setNoticeRaw(updateStatus);
     render();
   }
 }
 
+async function stopDemo() {
+  if (stopBusy) return;
+  stopBusy = true;
+  linkWanted = false;
+  thresholdAlert = null;
+  pointerHeld = false;
+  renderPending = false;
+  try {
+    await api.disconnect();
+    setNoticeKey("dash.demoStopped");
+  } catch (err) {
+    setNoticeRaw(errorLabel(String(err)));
+  } finally {
+    stopBusy = false;
+    render();
+  }
+}
+
+async function toggleLink() {
+  if (linkActive()) {
+    awaitingConnect = false;
+    linkWanted = false;
+    thresholdAlert = null;
+    pointerHeld = false;
+    renderPending = false;
+    try {
+      await api.disconnect();
+      setNoticeKey("dash.disconnected");
+    } catch (err) {
+      setNoticeRaw(errorLabel(String(err)));
+    }
+    render();
+    return;
+  }
+  try {
+    await api.connectGame();
+    awaitingConnect = true;
+    linkWanted = true;
+    setNoticeKey("dash.connecting");
+  } catch (err) {
+    awaitingConnect = false;
+    linkWanted = false;
+    setNoticeRaw(errorLabel(String(err)));
+    if (/口令|passphrase|Passwort|암호|パスフレーズ/i.test(String(err))) page = "settings";
+  }
+  pointerHeld = false;
+  renderPending = false;
+  render();
+}
+
+function holdPointer() {
+  pointerHeld = true;
+  window.clearTimeout(pointerTimer);
+  pointerTimer = window.setTimeout(releasePointer, 700);
+}
+
+function releasePointer() {
+  window.clearTimeout(pointerTimer);
+  if (!pointerHeld) return;
+  pointerHeld = false;
+  if (renderPending) render();
+}
+
 async function boot() {
+  blockBrowserContextMenu();
   settings = await api.getSettings();
   setLang(normalizeLang(settings.ui_language));
+  applyTheme(settings.ui_theme);
   voices = await api.listVoices();
   aiProviders = await api.listAiProviders().catch(() => []);
   snapshot = await api.getSnapshot();
   maximized = await win.isMaximized().catch(() => false);
-  appVersion = await getVersion().catch(() => "0.1.0");
+  appVersion = await getVersion().catch(() => "0.1.10");
+  app.addEventListener("pointerdown", holdPointer);
+  window.addEventListener("pointerup", releasePointer, true);
+  window.addEventListener("pointercancel", releasePointer, true);
+  window.addEventListener("blur", releasePointer);
   await onTelemetry((next) => {
     snapshot = next;
-    if (page === "dash" || page === "actions") render();
+    if (next.status === "connected" && (linkWanted || next.demo)) {
+      linkWanted = true;
+      if (thresholdAlert && !thresholdStillLow()) thresholdAlert = null;
+      if (awaitingConnect || noticeIs("dash.connecting", "dash.disconnected")) {
+        awaitingConnect = false;
+        const inMenu = next.game_state === "menu" || next.vehicle_name === "—" || !next.vehicle_name;
+        setNoticeKey(inMenu ? "dash.connectedMenu" : "dash.connected");
+      } else if (noticeIs("dash.connectedMenu") && next.vehicle_name && next.vehicle_name !== "—") {
+        setNoticeKey("dash.connected");
+      }
+    } else if (next.status !== "connected") {
+      thresholdAlert = null;
+      if (next.status === "unauthenticated") {
+        awaitingConnect = false;
+        setNoticeKey("err.passphrase");
+      } else if (next.last_error && (noticeIs("dash.connecting") || awaitingConnect)) {
+        setNoticeRaw(errorLabel(next.last_error));
+      }
+    }
+    if (page === "dash" || page === "actions") refreshTelemetryView();
+    if (page === "dash") {
+      api.getFlightLog().then((next) => {
+        flightLog = next;
+        paintFlightLog();
+      }).catch(() => undefined);
+    }
+  });
+  await onThreshold((alerts) => {
+    const first = alerts[0];
+    if (!first || snapshot?.status !== "connected") return;
+    thresholdAlert = first;
+    if (page === "dash") paintLive();
+  });
+  await onDiet((alerts) => {
+    dietAlerts = alerts;
+    if (page === "dash") paintLive();
   });
   await onPending((next) => {
     pending = next;
@@ -972,5 +1816,5 @@ async function boot() {
 }
 
 boot().catch((err) => {
-  app.textContent = String(err);
+  app.textContent = t("boot.fail", { error: errorLabel(String(err)) });
 });

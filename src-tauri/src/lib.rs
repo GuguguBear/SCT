@@ -10,6 +10,10 @@ mod voice;
 mod voice_fx;
 mod watch;
 mod lan;
+mod flight;
+mod threshold;
+mod diet;
+mod board;
 
 use crate::ai::{ChatMessage, ChatResult, PendingAction};
 use crate::location::{ArrivalAlert, ArrivalTracker};
@@ -17,11 +21,11 @@ use crate::settings::{apply_patch, load, resolve_voice_defaults, save, Settings,
 use crate::voice::VoiceInfo;
 use crate::snapshot::Snapshot;
 use crate::telemetry::Session;
-use crate::watch::{ThreatAlert, WatchState};
+use crate::watch::{DoorAlert, ThreatAlert, WatchState};
 use parking_lot::Mutex as SyncMutex;
 use sc_telemetry_client::Link;
 use sc_telemetry_mock::MockServer;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, Position, Size,
     WebviewUrl, WebviewWindow, WebviewWindowBuilder,
@@ -29,6 +33,8 @@ use tauri::{
 use tokio::sync::Mutex;
 
 static OVERLAY_READY: AtomicBool = AtomicBool::new(false);
+static ARRIVAL_SHOW: AtomicU64 = AtomicU64::new(0);
+static BOARD_SHOW: AtomicU64 = AtomicU64::new(0);
 
 pub struct AppState {
     pub settings: Mutex<Settings>,
@@ -41,6 +47,14 @@ pub struct AppState {
     pub chat: SyncMutex<Vec<ChatMessage>>,
     pub arrivals: SyncMutex<ArrivalTracker>,
     pub watch: SyncMutex<WatchState>,
+    pub flight: SyncMutex<crate::flight::FlightLog>,
+    pub thresholds: SyncMutex<crate::threshold::ThresholdWatch>,
+    pub fuel: SyncMutex<crate::threshold::FuelHold>,
+    pub diets: SyncMutex<crate::diet::DietWatch>,
+    pub boards: SyncMutex<crate::board::BoardWatch>,
+    pub want_link: AtomicBool,
+    pub hud_layout: AtomicBool,
+    pub chat_busy: AtomicBool,
 }
 
 #[tauri::command]
@@ -72,6 +86,7 @@ async fn save_settings(
     drop(settings);
     lan::sync_server(app.clone()).await;
     apply_overlay(&app).await?;
+    emit_hud_style(&app).await;
     let snapshot = app.state::<AppState>().snapshot.lock().await.clone();
     let visible = view.threat_alert_enabled && !watch::active_threats(&snapshot).is_empty();
     apply_threat_window(&app, visible).await?;
@@ -92,11 +107,12 @@ async fn connect_game(
         }
     }
     if settings.passphrase.trim().is_empty() {
-        return Err("请先填写游戏遥测口令。".into());
+        return Err("err.needPassphrase".into());
     }
     let endpoint = settings.endpoint.clone();
     let passphrase = settings.passphrase.clone();
     drop(settings);
+    app.state::<AppState>().want_link.store(true, Ordering::SeqCst);
     telemetry::connect_game(app, endpoint, passphrase).await
 }
 
@@ -107,7 +123,60 @@ async fn start_demo(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 async fn disconnect_game(app: AppHandle) -> Result<(), String> {
+    app.state::<AppState>().want_link.store(false, Ordering::SeqCst);
     telemetry::disconnect(app).await
+}
+
+#[tauri::command]
+async fn get_flight_log(state: tauri::State<'_, AppState>) -> Result<crate::flight::FlightSummary, String> {
+    Ok(state.flight.lock().summary())
+}
+
+#[tauri::command]
+async fn clear_flight_log(state: tauri::State<'_, AppState>) -> Result<(), String> {
+    state.flight.lock().reset();
+    Ok(())
+}
+
+#[tauri::command]
+async fn export_flight_log(state: tauri::State<'_, AppState>) -> Result<String, String> {
+    let lang = state.settings.lock().await.ui_language.clone();
+    let text = state.flight.lock().export_text(&lang);
+    let dir = dirs::document_dir()
+        .or_else(dirs::data_dir)
+        .unwrap_or_else(|| std::path::PathBuf::from("."))
+        .join("SCT");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join("flight-summary.txt");
+    std::fs::write(&path, text).map_err(|e| e.to_string())?;
+    Ok(path.display().to_string())
+}
+
+async fn reconnect_loop(app: AppHandle) {
+    let mut misses = 0u8;
+    loop {
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        let state = app.state::<AppState>();
+        if !state.want_link.load(Ordering::SeqCst) {
+            misses = 0;
+            continue;
+        }
+        let settings = state.settings.lock().await.clone();
+        if !settings.auto_reconnect || settings.passphrase.trim().is_empty() || state.demo.load(Ordering::SeqCst) {
+            continue;
+        }
+        let session_alive = state.session.lock().await.is_some();
+        if session_alive {
+            misses = 0;
+            continue;
+        }
+        misses = misses.saturating_add(1);
+        if misses < 2 {
+            continue;
+        }
+        misses = 0;
+        let _ = telemetry::connect_game(app.clone(), settings.endpoint.clone(), settings.passphrase.clone()).await;
+    }
 }
 
 #[tauri::command]
@@ -128,9 +197,48 @@ async fn trigger_action(
 async fn confirm_pending_action(app: AppHandle, state: tauri::State<'_, AppState>) -> Result<String, String> {
     let pending = state.pending.lock().await.take();
     let Some(pending) = pending else {
-        return Err("当前没有待确认的动作。".into());
+        return Err("err.noPending".into());
     };
     telemetry::trigger_action(&app, pending.action_name, pending.hold_ms).await
+}
+
+#[tauri::command]
+fn copy_clipboard(text: String) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::io::Write;
+        use std::os::windows::process::CommandExt;
+        use std::process::{Command, Stdio};
+        let mut child = Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-Command",
+                "Set-Clipboard -Value ([Console]::In.ReadToEnd())",
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(0x08000000)
+            .spawn()
+            .map_err(|err| err.to_string())?;
+        child
+            .stdin
+            .as_mut()
+            .ok_or_else(|| "copy failed".to_string())?
+            .write_all(text.as_bytes())
+            .map_err(|err| err.to_string())?;
+        let status = child.wait().map_err(|err| err.to_string())?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err("copy failed".into())
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = text;
+        Err("copy failed".into())
+    }
 }
 
 #[tauri::command]
@@ -164,10 +272,24 @@ async fn ai_chat(
     state: tauri::State<'_, AppState>,
     text: String,
 ) -> Result<ChatResult, String> {
+    if state
+        .chat_busy
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return Err("err.aiBusy".into());
+    }
     let settings = state.settings.lock().await.clone();
     let snapshot = state.snapshot.lock().await.clone();
     let history = state.chat.lock().clone();
-    let result = ai::chat(&settings, &snapshot, history, text.clone()).await?;
+    let result = match ai::chat(&settings, &snapshot, history, text.clone()).await {
+        Ok(result) => result,
+        Err(err) => {
+            state.chat_busy.store(false, Ordering::SeqCst);
+            return Err(err);
+        }
+    };
+    state.chat_busy.store(false, Ordering::SeqCst);
     {
         let mut chat = state.chat.lock();
         chat.push(ChatMessage {
@@ -214,7 +336,7 @@ async fn apply_overlay(app: &AppHandle) -> Result<(), String> {
         create_overlay(app)?;
     }
     let Some(window) = app.get_webview_window("overlay") else {
-        return Err("无法创建覆盖层窗口。".into());
+        return Err("err.window".into());
     };
     window
         .set_size(Size::Logical(LogicalSize::new(
@@ -249,7 +371,7 @@ async fn apply_overlay(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-fn persist_overlay_geometry(app: &AppHandle) {
+async fn persist_overlay_geometry(app: &AppHandle) {
     if !OVERLAY_READY.load(Ordering::SeqCst) {
         return;
     }
@@ -260,7 +382,7 @@ fn persist_overlay_geometry(app: &AppHandle) {
         return;
     };
     let state = app.state::<AppState>();
-    let mut settings = state.settings.blocking_lock();
+    let mut settings = state.settings.lock().await;
     if settings.overlay_x == x
         && settings.overlay_y == y
         && settings.overlay_width == width
@@ -275,9 +397,9 @@ fn persist_overlay_geometry(app: &AppHandle) {
     let _ = save(&settings);
 }
 
-fn restore_overlay_geometry(app: &AppHandle) {
+async fn restore_overlay_geometry(app: &AppHandle) {
     let state = app.state::<AppState>();
-    let settings = state.settings.blocking_lock();
+    let settings = state.settings.lock().await;
     let Some(window) = app.get_webview_window("overlay") else {
         return;
     };
@@ -297,7 +419,7 @@ struct OverlayConfig {
 }
 
 fn close_aux_windows(app: &AppHandle) {
-    for label in ["overlay", "arrival", "threat"] {
+    for label in ["overlay", "arrival", "threat", "board", "door", "diet"] {
         if let Some(window) = app.get_webview_window(label) {
             let _ = window.destroy();
         }
@@ -372,6 +494,187 @@ async fn lock_overlay(app: AppHandle) -> Result<SettingsView, String> {
     Ok(app.state::<AppState>().settings.lock().await.redacted())
 }
 
+const HUD_LABELS: [&str; 6] = ["overlay", "threat", "diet", "door", "board", "arrival"];
+
+#[derive(Clone, serde::Serialize)]
+struct HudStyle {
+    editing: bool,
+    opacity: f32,
+}
+
+async fn emit_hud_style(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let opacity = state.settings.lock().await.hud_opacity;
+    let editing = state.hud_layout.load(Ordering::SeqCst);
+    let _ = app.emit("hud-style", HudStyle { editing, opacity });
+}
+
+fn hud_editing(app: &AppHandle) -> bool {
+    app.state::<AppState>().hud_layout.load(Ordering::SeqCst)
+}
+
+fn window_logical_pos(window: &WebviewWindow) -> Result<(i32, i32), String> {
+    let scale = window.scale_factor().map_err(|e| e.to_string())?;
+    let pos = window.outer_position().map_err(|e| e.to_string())?;
+    Ok((
+        (pos.x as f64 / scale).round() as i32,
+        (pos.y as f64 / scale).round() as i32,
+    ))
+}
+
+async fn apply_saved_hud_pos(app: &AppHandle, window: &WebviewWindow) -> Result<bool, String> {
+    let state = app.state::<AppState>();
+    let settings = state.settings.lock().await;
+    let Some(pos) = settings.hud_positions.get(window.label()) else {
+        return Ok(false);
+    };
+    window
+        .set_position(Position::Logical(LogicalPosition::new(pos.x as f64, pos.y as f64)))
+        .map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+async fn persist_hud_pos(app: &AppHandle, label: &str) {
+    let Some(window) = app.get_webview_window(label) else {
+        return;
+    };
+    let Ok((x, y)) = window_logical_pos(&window) else {
+        return;
+    };
+    let state = app.state::<AppState>();
+    let mut settings = state.settings.lock().await;
+    settings.hud_positions.insert(label.to_string(), crate::settings::HudPos { x, y });
+    if label == "overlay" {
+        settings.overlay_x = x;
+        settings.overlay_y = y;
+    }
+    let _ = save(&settings);
+}
+
+#[tauri::command]
+async fn hud_layout_state(app: AppHandle) -> Result<HudStyle, String> {
+    let state = app.state::<AppState>();
+    let editing = state.hud_layout.load(Ordering::SeqCst);
+    let opacity = state.settings.lock().await.hud_opacity;
+    Ok(HudStyle { editing, opacity })
+}
+
+#[tauri::command]
+async fn start_hud_layout(app: AppHandle) -> Result<(), String> {
+    app.state::<AppState>().hud_layout.store(true, Ordering::SeqCst);
+    for label in HUD_LABELS {
+        if app.get_webview_window(label).is_none() {
+            match label {
+                "overlay" => create_overlay(&app)?,
+                "threat" => create_threat(&app)?,
+                "diet" => create_diet(&app)?,
+                "door" => create_door(&app)?,
+                "board" => create_board(&app)?,
+                "arrival" => create_arrival(&app)?,
+                _ => {}
+            }
+        }
+        let Some(window) = app.get_webview_window(label) else {
+            continue;
+        };
+        if !apply_saved_hud_pos(&app, &window).await? {
+            match label {
+                "threat" => place_window(&window, 780.0, 420.0, true)?,
+                "diet" => place_window_left(&window, 420.0, 220.0)?,
+                "door" => place_window_lower(&window, 760.0, 200.0)?,
+                "board" | "arrival" => place_window(&window, 920.0, 280.0, false)?,
+                _ => {}
+            }
+        }
+        window.set_ignore_cursor_events(false).map_err(|e| e.to_string())?;
+        window.show().map_err(|e| e.to_string())?;
+    }
+    let _ = app.emit(
+        "threat-state",
+        vec![ThreatAlert {
+            id: "ann_radr".into(),
+            level: "major".into(),
+            title_zh: "被锁定".into(),
+            title_en: "LOCKED ON".into(),
+            detail: "本舰已被火控锁定".into(),
+            voice_zh: String::new(),
+            voice_en: String::new(),
+        }],
+    );
+    let _ = app.emit(
+        "diet-state",
+        vec![crate::diet::DietAlert {
+            id: "hunger".into(),
+            level: "notice".into(),
+            ratio: 0.46,
+            zh: "饥饿提示，当前 46%".into(),
+            en: "Hunger notice, now 46%".into(),
+            voice_zh: String::new(),
+            voice_en: String::new(),
+        }],
+    );
+    let _ = app.emit(
+        "door-alert",
+        vec![DoorAlert {
+            kind: "open".into(),
+            state: "opened".into(),
+            title_zh: "舱门".into(),
+            title_en: "DOORS".into(),
+            detail_zh: "舱门已打开".into(),
+            detail_en: "Doors opened".into(),
+        }],
+    );
+    let _ = app.emit(
+        "board",
+        crate::board::BoardAlert {
+            ship: "RSI Aurora Mk I MR".into(),
+            role: "Pilot".into(),
+            mode: "Flight".into(),
+            path: "Stanton".into(),
+            voice_zh: String::new(),
+            voice_en: String::new(),
+        },
+    );
+    let _ = app.emit(
+        "arrival",
+        ArrivalAlert {
+            kind: "station".into(),
+            kind_zh: "空间站".into(),
+            kind_en: "STATION".into(),
+            name_zh: "奥丽莎港".into(),
+            name_en: "Port Olisar".into(),
+            location_id: "layout".into(),
+            path: "Stanton".into(),
+            voice: String::new(),
+            voice_zh: String::new(),
+            voice_en: String::new(),
+        },
+    );
+    emit_hud_style(&app).await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn finish_hud_layout(app: AppHandle) -> Result<(), String> {
+    for label in HUD_LABELS {
+        persist_hud_pos(&app, label).await;
+    }
+    app.state::<AppState>().hud_layout.store(false, Ordering::SeqCst);
+    emit_hud_style(&app).await;
+    apply_overlay(&app).await?;
+    let snapshot = app.state::<AppState>().snapshot.lock().await.clone();
+    let settings = app.state::<AppState>().settings.lock().await.clone();
+    let threat_visible = settings.threat_alert_enabled && !watch::active_threats(&snapshot).is_empty();
+    apply_threat_window(&app, threat_visible).await?;
+    apply_diet_window(&app, false).await?;
+    for label in ["door", "board", "arrival"] {
+        if let Some(window) = app.get_webview_window(label) {
+            let _ = window.hide();
+        }
+    }
+    Ok(())
+}
+
 fn create_arrival(app: &AppHandle) -> Result<(), String> {
     let window = WebviewWindowBuilder::new(app, "arrival", WebviewUrl::App("arrival.html".into()))
         .title("SCT Arrival")
@@ -393,10 +696,73 @@ fn create_arrival(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+fn create_board(app: &AppHandle) -> Result<(), String> {
+    let window = WebviewWindowBuilder::new(app, "board", WebviewUrl::App("board.html".into()))
+        .title("SCT Board")
+        .inner_size(920.0, 280.0)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .resizable(false)
+        .visible(false)
+        .focused(false)
+        .background_color(tauri::window::Color(0, 0, 0, 0))
+        .build()
+        .map_err(|e| e.to_string())?;
+    window
+        .set_ignore_cursor_events(true)
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn create_door(app: &AppHandle) -> Result<(), String> {
+    let window = WebviewWindowBuilder::new(app, "door", WebviewUrl::App("door.html".into()))
+        .title("SCT Door")
+        .inner_size(760.0, 200.0)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .resizable(false)
+        .visible(false)
+        .focused(false)
+        .background_color(tauri::window::Color(0, 0, 0, 0))
+        .build()
+        .map_err(|e| e.to_string())?;
+    window
+        .set_ignore_cursor_events(true)
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn create_diet(app: &AppHandle) -> Result<(), String> {
+    let window = WebviewWindowBuilder::new(app, "diet", WebviewUrl::App("diet.html".into()))
+        .title("SCT Diet")
+        .inner_size(420.0, 220.0)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .resizable(false)
+        .visible(false)
+        .focused(false)
+        .background_color(tauri::window::Color(0, 0, 0, 0))
+        .build()
+        .map_err(|e| e.to_string())?;
+    window
+        .set_ignore_cursor_events(true)
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 fn create_threat(app: &AppHandle) -> Result<(), String> {
     let window = WebviewWindowBuilder::new(app, "threat", WebviewUrl::App("threat.html".into()))
         .title("SCT Threat")
-        .inner_size(760.0, 220.0)
+        .inner_size(780.0, 420.0)
         .decorations(false)
         .transparent(true)
         .shadow(false)
@@ -442,17 +808,64 @@ fn place_window(window: &WebviewWindow, width: f64, height: f64, top: bool) -> R
     Ok(())
 }
 
+fn place_window_left(window: &WebviewWindow, width: f64, height: f64) -> Result<(), String> {
+    let _ = window.set_fullscreen(false);
+    window
+        .set_size(Size::Logical(LogicalSize::new(width, height)))
+        .map_err(|e| e.to_string())?;
+    let monitor = window
+        .primary_monitor()
+        .map_err(|e| e.to_string())?
+        .or(window.current_monitor().map_err(|e| e.to_string())?);
+    if let Some(monitor) = monitor {
+        let scale = monitor.scale_factor();
+        let pos = monitor.position();
+        let size = monitor.size();
+        let phys_h = (height * scale).round() as i32;
+        let x = pos.x + ((28.0 * scale).round() as i32);
+        let y = pos.y + (size.height as i32 - phys_h) / 2;
+        window
+            .set_position(PhysicalPosition::new(x, y.max(pos.y)))
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn place_window_lower(window: &WebviewWindow, width: f64, height: f64) -> Result<(), String> {
+    let _ = window.set_fullscreen(false);
+    window
+        .set_size(Size::Logical(LogicalSize::new(width, height)))
+        .map_err(|e| e.to_string())?;
+    let monitor = window
+        .primary_monitor()
+        .map_err(|e| e.to_string())?
+        .or(window.current_monitor().map_err(|e| e.to_string())?);
+    if let Some(monitor) = monitor {
+        let scale = monitor.scale_factor();
+        let pos = monitor.position();
+        let size = monitor.size();
+        let phys_w = (width * scale).round() as i32;
+        let phys_h = (height * scale).round() as i32;
+        let x = pos.x + (size.width as i32 - phys_w) / 2;
+        let y = pos.y + size.height as i32 - phys_h - ((72.0 * scale).round() as i32);
+        window
+            .set_position(PhysicalPosition::new(x, y.max(pos.y)))
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 pub async fn show_arrival(app: &AppHandle, mut alert: ArrivalAlert) -> Result<(), String> {
     let state = app.state::<AppState>();
     let settings = state.settings.lock().await.clone();
-    if !settings.arrival_voice_enabled {
+    if !settings.voice_enabled || !settings.arrival_voice_enabled {
         alert.voice.clear();
     }
     if app.get_webview_window("arrival").is_none() {
         create_arrival(app)?;
     }
     let Some(window) = app.get_webview_window("arrival") else {
-        return Err("无法创建到地提醒窗口。".into());
+        return Err("err.window".into());
     };
     place_window(
         &window,
@@ -460,30 +873,142 @@ pub async fn show_arrival(app: &AppHandle, mut alert: ArrivalAlert) -> Result<()
         settings.arrival_panel_height as f64,
         false,
     )?;
+    let _ = apply_saved_hud_pos(&app, &window).await;
     window
-        .set_ignore_cursor_events(true)
+        .set_ignore_cursor_events(!hud_editing(&app))
         .map_err(|e| e.to_string())?;
     window.show().map_err(|e| e.to_string())?;
     let _ = app.emit("arrival", alert.clone());
-    if settings.arrival_voice_enabled {
+    if settings.voice_enabled && settings.arrival_voice_enabled {
         let speak_settings = settings.clone();
         let speak_alert = alert.clone();
+        let speech_token = voice::token();
         tauri::async_runtime::spawn(async move {
-            let _ = speak_bilingual_tone(
+            let _ = speak_bilingual_token(
                 &speak_settings,
                 &speak_alert.voice_zh,
                 &speak_alert.voice_en,
                 voice_fx::SpeakTone::Calm,
+                speech_token,
             );
         });
     }
     let hide_app = app.clone();
+    let show_id = ARRIVAL_SHOW.fetch_add(1, Ordering::SeqCst) + 1;
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_millis(5600)).await;
+        if hud_editing(&hide_app) || ARRIVAL_SHOW.load(Ordering::SeqCst) != show_id {
+            return;
+        }
         if let Some(window) = hide_app.get_webview_window("arrival") {
             let _ = window.hide();
         }
     });
+    Ok(())
+}
+
+pub async fn show_board(app: &AppHandle, alert: crate::board::BoardAlert) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let settings = state.settings.lock().await.clone();
+    if app.get_webview_window("board").is_none() {
+        create_board(app)?;
+    }
+    let Some(window) = app.get_webview_window("board") else {
+        return Err("err.window".into());
+    };
+    place_window(
+        &window,
+        settings.arrival_panel_width as f64,
+        settings.arrival_panel_height as f64,
+        false,
+    )?;
+    let _ = apply_saved_hud_pos(&app, &window).await;
+    window
+        .set_ignore_cursor_events(!hud_editing(&app))
+        .map_err(|e| e.to_string())?;
+    window.show().map_err(|e| e.to_string())?;
+    let _ = app.emit("board", alert.clone());
+    if settings.voice_enabled && settings.board_voice_enabled {
+        let speak_settings = settings.clone();
+        let speech_token = voice::token();
+        tauri::async_runtime::spawn(async move {
+            let _ = speak_bilingual_token(
+                &speak_settings,
+                &alert.voice_zh,
+                &alert.voice_en,
+                voice_fx::SpeakTone::Confirm,
+                speech_token,
+            );
+        });
+    }
+    let hide_app = app.clone();
+    let show_id = BOARD_SHOW.fetch_add(1, Ordering::SeqCst) + 1;
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(5600)).await;
+        if hud_editing(&hide_app) || BOARD_SHOW.load(Ordering::SeqCst) != show_id {
+            return;
+        }
+        if let Some(window) = hide_app.get_webview_window("board") {
+            let _ = window.hide();
+        }
+    });
+    Ok(())
+}
+
+pub async fn show_door(app: &AppHandle, alerts: Vec<DoorAlert>) -> Result<(), String> {
+    if app.get_webview_window("door").is_none() {
+        create_door(app)?;
+    }
+    let Some(window) = app.get_webview_window("door") else {
+        return Err("err.window".into());
+    };
+    place_window_lower(&window, 760.0, 200.0)?;
+    let _ = apply_saved_hud_pos(app, &window).await;
+    window
+        .set_ignore_cursor_events(!hud_editing(app))
+        .map_err(|e| e.to_string())?;
+    window.show().map_err(|e| e.to_string())?;
+    let _ = app.emit("door-alert", alerts);
+    let hide_app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(3600)).await;
+        if hud_editing(&hide_app) {
+            return;
+        }
+        if let Some(window) = hide_app.get_webview_window("door") {
+            let _ = window.hide();
+        }
+    });
+    Ok(())
+}
+
+pub async fn apply_diet_window(app: &AppHandle, visible: bool) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let enabled = state.settings.lock().await.diet_alert_enabled;
+    if app.get_webview_window("diet").is_none() {
+        create_diet(app)?;
+    }
+    let Some(window) = app.get_webview_window("diet") else {
+        return Err("err.window".into());
+    };
+    window
+        .set_ignore_cursor_events(!hud_editing(app))
+        .map_err(|e| e.to_string())?;
+    let shown = window.is_visible().unwrap_or(false);
+    if hud_editing(app) {
+        if !shown {
+            window.show().map_err(|e| e.to_string())?;
+        }
+    } else if enabled && visible {
+        if !shown {
+            place_window_left(&window, 420.0, 220.0)?;
+            let _ = apply_saved_hud_pos(app, &window).await;
+            window.show().map_err(|e| e.to_string())?;
+        }
+    } else if shown {
+        window.hide().map_err(|e| e.to_string())?;
+        let _ = app.emit("diet-state", Vec::<crate::diet::DietAlert>::new());
+    }
     Ok(())
 }
 
@@ -494,15 +1019,20 @@ pub async fn apply_threat_window(app: &AppHandle, visible: bool) -> Result<(), S
         create_threat(app)?;
     }
     let Some(window) = app.get_webview_window("threat") else {
-        return Err("无法创建威胁提醒窗口。".into());
+        return Err("err.window".into());
     };
     window
-        .set_ignore_cursor_events(true)
+        .set_ignore_cursor_events(!hud_editing(app))
         .map_err(|e| e.to_string())?;
     let shown = window.is_visible().unwrap_or(false);
-    if enabled && visible {
+    if hud_editing(app) {
         if !shown {
-            place_window(&window, 760.0, 220.0, true)?;
+            window.show().map_err(|e| e.to_string())?;
+        }
+    } else if enabled && visible {
+        if !shown {
+            place_window(&window, 780.0, 420.0, true)?;
+            let _ = apply_saved_hud_pos(app, &window).await;
             window.show().map_err(|e| e.to_string())?;
         }
     } else if shown {
@@ -522,12 +1052,25 @@ pub fn speak_bilingual_tone(
     en: &str,
     tone: voice_fx::SpeakTone,
 ) -> Result<(), String> {
+    speak_bilingual_token(settings, zh, en, tone, voice::token())
+}
+
+pub fn speak_bilingual_token(
+    settings: &Settings,
+    zh: &str,
+    en: &str,
+    tone: voice_fx::SpeakTone,
+    token: u64,
+) -> Result<(), String> {
+    if !settings.voice_enabled {
+        return Ok(());
+    }
     let mode = settings.arrival_voice_mode.as_str();
     if mode != "en" && !zh.trim().is_empty() {
-        voice::speak(zh, &settings.arrival_voice_zh, &settings.voice_tune("zh"), tone)?;
+        voice::speak_token(zh, &settings.arrival_voice_zh, &settings.voice_tune("zh"), tone, token)?;
     }
     if mode != "zh" && !en.trim().is_empty() {
-        voice::speak(en, &settings.arrival_voice_en, &settings.voice_tune("en"), tone)?;
+        voice::speak_token(en, &settings.arrival_voice_en, &settings.voice_tune("en"), tone, token)?;
     }
     Ok(())
 }
@@ -604,15 +1147,33 @@ pub fn run() {
             chat: SyncMutex::new(Vec::new()),
             arrivals: SyncMutex::new(ArrivalTracker::default()),
             watch: SyncMutex::new(WatchState::default()),
+            flight: SyncMutex::new(crate::flight::FlightLog::default()),
+            thresholds: SyncMutex::new(crate::threshold::ThresholdWatch::default()),
+            fuel: SyncMutex::new(crate::threshold::FuelHold::default()),
+            diets: SyncMutex::new(crate::diet::DietWatch::default()),
+            boards: SyncMutex::new(crate::board::BoardWatch::default()),
+            want_link: AtomicBool::new(false),
+            hud_layout: AtomicBool::new(false),
+            chat_busy: AtomicBool::new(false),
         })
         .setup(|app| {
             #[cfg(desktop)]
             app.handle()
                 .plugin(tauri_plugin_updater::Builder::new().build())?;
             create_overlay(app.handle())?;
-            restore_overlay_geometry(app.handle());
+            let overlay_handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                restore_overlay_geometry(&overlay_handle).await;
+            });
             create_arrival(app.handle())?;
             create_threat(app.handle())?;
+            create_board(app.handle())?;
+            create_door(app.handle())?;
+            create_diet(app.handle())?;
+            let reconnect = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                reconnect_loop(reconnect).await;
+            });
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 let _ = apply_overlay(&handle).await;
@@ -624,12 +1185,24 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if window.label() == "overlay" {
-                if matches!(
-                    event,
-                    tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)
-                ) {
-                    persist_overlay_geometry(window.app_handle());
+            if HUD_LABELS.contains(&window.label()) {
+                if matches!(event, tauri::WindowEvent::Moved(_)) {
+                    let handle = window.app_handle().clone();
+                    let label = window.label().to_string();
+                    tauri::async_runtime::spawn(async move {
+                        persist_hud_pos(&handle, &label).await;
+                    });
+                }
+                if window.label() == "overlay"
+                    && matches!(
+                        event,
+                        tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)
+                    )
+                {
+                    let handle = window.app_handle().clone();
+                    tauri::async_runtime::spawn(async move {
+                        persist_overlay_geometry(&handle).await;
+                    });
                 }
                 return;
             }
@@ -640,7 +1213,10 @@ pub fn run() {
                 event,
                 tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed
             ) {
-                persist_overlay_geometry(window.app_handle());
+                let handle = window.app_handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    persist_overlay_geometry(&handle).await;
+                });
                 close_aux_windows(window.app_handle());
                 if matches!(event, tauri::WindowEvent::Destroyed) {
                     window.app_handle().exit(0);
@@ -662,11 +1238,18 @@ pub fn run() {
             set_overlay_visible,
             unlock_overlay,
             lock_overlay,
+            start_hud_layout,
+            finish_hud_layout,
+            hud_layout_state,
             list_ai_providers,
             list_ai_models,
             list_voices,
             preview_voice,
-            speak_text
+            speak_text,
+            get_flight_log,
+            export_flight_log,
+            clear_flight_log,
+            copy_clipboard
         ])
         .run(tauri::generate_context!())
         .expect("error while running SCT");

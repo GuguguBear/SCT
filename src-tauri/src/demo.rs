@@ -67,6 +67,15 @@ fn demo_location(index: usize) -> ActorLocation {
     }
 }
 
+fn demo_diet(index: usize, healthy: f32) -> f32 {
+    match index % 480 {
+        0..=239 => healthy,
+        240..=319 => 46.0,
+        320..=399 => 22.0,
+        _ => 8.0,
+    }
+}
+
 fn demo_frame(index: usize) -> TelemetryStreamResponse {
     let t = index as f32;
     let heading = (t * 1.7) % 360.0;
@@ -122,11 +131,11 @@ fn demo_frame(index: usize) -> TelemetryStreamResponse {
                     max: 1.0,
                 }),
                 hunger: Some(Gauge {
-                    current: 74.0,
+                    current: demo_diet(index, 74.0),
                     max: 100.0,
                 }),
                 thirst: Some(Gauge {
-                    current: 69.0,
+                    current: demo_diet(index.saturating_add(40), 69.0),
                     max: 100.0,
                 }),
                 body_temperature: Some(Gauge {
@@ -180,7 +189,11 @@ fn demo_frame(index: usize) -> TelemetryStreamResponse {
                 r#type: VehicleType::Spaceship as i32,
                 lights_enabled: true,
                 doors: Some(VehicleDoorState {
-                    open_state: vehicle_door_state::DoorOpenState::Closed as i32,
+                    open_state: if (50..90).contains(&(index % 200)) {
+                        vehicle_door_state::DoorOpenState::Opened as i32
+                    } else {
+                        vehicle_door_state::DoorOpenState::Closed as i32
+                    },
                     lock_state: if (index / 120) % 2 == 0 {
                         vehicle_door_state::DoorLockState::Locked as i32
                     } else {
@@ -317,7 +330,12 @@ fn demo_frame(index: usize) -> TelemetryStreamResponse {
                 }),
                 shields: Some(VehicleShields {
                     level: shields,
-                    faces: vec![shields, shields * 0.92, shields * 0.88, shields * 0.95],
+                    faces: vec![
+                        shields,
+                        shields * 0.92,
+                        if (150..190).contains(&(index % 200)) { 0.32 } else { shields * 0.88 },
+                        shields * 0.95,
+                    ],
                 }),
                 health: Some(0.97),
                 master_mode: Some(VehicleMasterModeState {
@@ -394,7 +412,7 @@ mod tests {
         );
         assert_ne!(snapshot.by_id.get("h2_fuel").unwrap().text, "—");
         assert_ne!(snapshot.by_id.get("health").unwrap().text, "—");
-        assert_eq!(snapshot.game_state, "游戏中");
+        assert_eq!(snapshot.game_state, "in_game");
         assert_eq!(snapshot.location, "Orison");
         assert!(snapshot.location_path.contains("Crusader"));
     }

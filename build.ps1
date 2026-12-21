@@ -129,6 +129,9 @@ function Install-Npm {
     if (-not $needInstall -and (Test-Path $lock)) {
         $needInstall = (Get-Item $lock).LastWriteTime -gt (Get-Item $modules).LastWriteTime
     }
+    if (-not $needInstall -and -not (Test-Path (Join-Path $modules ".bin\tsc.cmd")) -and -not (Test-Path (Join-Path $modules "typescript\bin\tsc"))) {
+        $needInstall = $true
+    }
     if ($needInstall) {
         if (Test-Path $lock) {
             Write-WarnLine "正在执行 npm ci..."
@@ -142,18 +145,36 @@ function Install-Npm {
     }
 }
 
-function Get-Artifacts {
+function Get-AppVersion {
+    $conf = Get-Content (Join-Path $Root "src-tauri\tauri.conf.json") -Raw | ConvertFrom-Json
+    return [string]$conf.version
+}
+
+function Copy-ReleaseArtifacts {
     $profile = if ($Mode -eq "Debug") { "debug" } else { "release" }
+    $version = Get-AppVersion
+    $outDir = Join-Path $Root "release"
+    New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+
     $exe = Join-Path $Root "src-tauri\target\$profile\sct.exe"
-    $bundle = Join-Path $Root "src-tauri\target\$profile\bundle"
-    $items = @()
-    if (Test-Path $exe) { $items += Get-Item $exe }
-    if (Test-Path $bundle) {
-        $items += Get-ChildItem $bundle -Recurse -File -Include *.exe, *.msi
+    if (Test-Path $exe) {
+        Copy-Item $exe (Join-Path $outDir "sct.exe") -Force
     }
-    $apk = Join-Path $Root "release\SCT-tablet-debug.apk"
-    if (Test-Path $apk) { $items += Get-Item $apk }
-    return $items
+
+    $bundle = Join-Path $Root "src-tauri\target\$profile\bundle"
+    if (Test-Path $bundle) {
+        Get-ChildItem $bundle -Recurse -File | Where-Object {
+            $_.Name -like "*_${version}_*" -or $_.Name -like "*_${version}-*" -or $_.Name -eq "latest.json"
+        } | ForEach-Object {
+            Copy-Item $_.FullName (Join-Path $outDir $_.Name) -Force
+        }
+    }
+}
+
+function Get-Artifacts {
+    $outDir = Join-Path $Root "release"
+    if (-not (Test-Path $outDir)) { return @() }
+    return @(Get-ChildItem $outDir -File | Where-Object { $_.Name -ne ".gitkeep" })
 }
 
 Refresh-Path
@@ -222,6 +243,10 @@ Invoke-Native "powershell" @(
     "-ExecutionPolicy", "Bypass",
     "-File", (Join-Path $Root "build-apk.ps1")
 )
+
+Write-Step "汇总打包文件到 release"
+Copy-ReleaseArtifacts
+Write-Ok (Join-Path $Root "release")
 
 Write-Step "编译结果"
 $artifacts = Get-Artifacts

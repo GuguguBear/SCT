@@ -1,0 +1,186 @@
+import { listen } from "@tauri-apps/api/event";
+import { api } from "./api";
+import { normalizeLang, setLang, t, valueLabel } from "./i18n";
+import { applyTheme, themePaint } from "./theme";
+import type { BoardAlert } from "./types";
+import { blockBrowserContextMenu } from "./context-menu";
+import { holdWithFx } from "./alert-fx";
+import { drawFittedText } from "./canvas-text";
+import { bindHudChrome, hudEditing } from "./hud-chrome";
+
+blockBrowserContextMenu();
+bindHudChrome();
+
+const root = document.querySelector("#board")!;
+let raf = 0;
+let holdTimer = 0;
+
+function drawPanel(alert: BoardAlert, width: number, height: number) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d")!;
+  ctx.clearRect(0, 0, width, height);
+
+  const pad = 12;
+  const x = pad;
+  const y = pad;
+  const panelW = width - pad * 2;
+  const panelH = height - pad * 2;
+
+  const paint = themePaint();
+  ctx.fillStyle = paint.fill;
+  ctx.fillRect(x, y, panelW, panelH);
+  ctx.strokeStyle = paint.stroke;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x + 1, y + 1, panelW - 2, panelH - 2);
+  ctx.fillStyle = paint.bar;
+  ctx.fillRect(x, y, 8, panelH);
+  ctx.fillRect(x, y, panelW, 4);
+  drawCorners(ctx, x, y, panelW, panelH, paint.accentSoft);
+
+  const titleSize = Math.max(13, Math.round(height * 0.075));
+  const nameSize = Math.max(26, Math.round(height * 0.22));
+  const roleSize = Math.max(15, Math.round(height * 0.085));
+  const pathSize = Math.max(12, Math.round(height * 0.055));
+  const role = [alert.role, alert.mode].filter(Boolean).map((item) => valueLabel(item)).join(" · ");
+  const maxTextW = panelW - 56;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x + 16, y + 8, panelW - 28, panelH - 16);
+  ctx.clip();
+  ctx.textAlign = "center";
+  ctx.fillStyle = paint.title;
+  drawFittedText(ctx, t("board.title"), width / 2, y + panelH * 0.17, maxTextW, titleSize, { family: paint.font });
+
+  ctx.shadowColor = paint.glow;
+  ctx.shadowBlur = 16;
+  ctx.fillStyle = paint.name;
+  drawFittedText(ctx, t("board.entered", { name: alert.ship }), width / 2, y + panelH * 0.46, maxTextW, nameSize, {
+    maxLines: 2,
+    maxHeight: panelH * 0.4,
+    family: paint.font,
+  });
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = paint.amber;
+  drawFittedText(ctx, role || alert.ship, width / 2, y + panelH * 0.74, maxTextW, roleSize, { family: paint.font });
+
+  ctx.fillStyle = paint.muted;
+  drawFittedText(
+    ctx,
+    alert.path && alert.path !== "—" ? alert.path : "",
+    width / 2,
+    y + panelH * 0.88,
+    maxTextW,
+    pathSize,
+    { weight: 500, family: paint.font },
+  );
+  ctx.restore();
+  return canvas;
+}
+
+function drawCorners(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string) {
+  const arm = 18;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x, y + arm);
+  ctx.lineTo(x, y);
+  ctx.lineTo(x + arm, y);
+  ctx.moveTo(x + w - arm, y);
+  ctx.lineTo(x + w, y);
+  ctx.lineTo(x + w, y + arm);
+  ctx.moveTo(x, y + h - arm);
+  ctx.lineTo(x, y + h);
+  ctx.lineTo(x + arm, y + h);
+  ctx.moveTo(x + w - arm, y + h);
+  ctx.lineTo(x + w, y + h);
+  ctx.lineTo(x + w, y + h - arm);
+  ctx.stroke();
+}
+
+function blitMosaic(dest: CanvasRenderingContext2D, source: HTMLCanvasElement, pixel: number, alpha: number) {
+  const w = source.width;
+  const h = source.height;
+  dest.clearRect(0, 0, w, h);
+  dest.save();
+  dest.globalAlpha = alpha;
+  dest.imageSmoothingEnabled = false;
+  if (pixel <= 1.05) {
+    dest.drawImage(source, 0, 0);
+  } else {
+    const sw = Math.max(1, Math.floor(w / pixel));
+    const sh = Math.max(1, Math.floor(h / pixel));
+    const buffer = document.createElement("canvas");
+    buffer.width = sw;
+    buffer.height = sh;
+    const bufferCtx = buffer.getContext("2d")!;
+    bufferCtx.imageSmoothingEnabled = false;
+    bufferCtx.drawImage(source, 0, 0, sw, sh);
+    dest.drawImage(buffer, 0, 0, sw, sh, 0, 0, w, h);
+  }
+  dest.restore();
+}
+
+function animate(
+  canvas: HTMLCanvasElement,
+  source: HTMLCanvasElement,
+  fromPixel: number,
+  toPixel: number,
+  fromAlpha: number,
+  toAlpha: number,
+  duration: number,
+) {
+  return new Promise<void>((resolve) => {
+    const ctx = canvas.getContext("2d")!;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = t * t * (3 - 2 * t);
+      blitMosaic(ctx, source, fromPixel + (toPixel - fromPixel) * eased, fromAlpha + (toAlpha - fromAlpha) * eased);
+      if (t < 1) raf = requestAnimationFrame(tick);
+      else resolve();
+    };
+    raf = requestAnimationFrame(tick);
+  });
+}
+
+async function show(alert: BoardAlert) {
+  cancelAnimationFrame(raf);
+  window.clearTimeout(holdTimer);
+  const settings = await api.getSettings().catch(() => null);
+  setLang(normalizeLang(settings?.ui_language));
+  applyTheme(settings?.ui_theme);
+  const width = Math.max(480, settings?.arrival_panel_width ?? window.innerWidth);
+  const height = Math.max(160, settings?.arrival_panel_height ?? window.innerHeight);
+  root.innerHTML = `<canvas id="mosaic" width="${width}" height="${height}"></canvas>`;
+  const canvas = document.querySelector("#mosaic") as HTMLCanvasElement;
+  const source = drawPanel(alert, width, height);
+  await animate(canvas, source, 36, 1, 0.2, 1, 900);
+  await holdWithFx(canvas, source, preview || hudEditing() ? 20000 : 3200, "cyan", (id) => {
+    raf = id;
+  });
+  if (hudEditing()) return;
+  await animate(canvas, source, 1, 40, 1, 0, 900);
+  root.innerHTML = "";
+}
+
+const previewParams = new URLSearchParams(location.search);
+const preview = previewParams.get("preview");
+if (preview) {
+  document.body.style.background = "#071018";
+  show({
+    ship: previewParams.get("ship") || "RSI Aurora Mk I MR",
+    role: previewParams.get("role") || "Pilot",
+    mode: previewParams.get("mode") || "Flight",
+    path: previewParams.get("path") || "Stanton / Crusader / Orison",
+    voice_zh: "",
+    voice_en: "",
+  }).catch(() => undefined);
+} else {
+  listen<BoardAlert>("board", (event) => {
+    show(event.payload).catch(() => undefined);
+  }).catch(() => undefined);
+}

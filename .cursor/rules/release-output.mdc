@@ -1,0 +1,12 @@
+---
+description: SCT 打包产物统一输出到 release 目录
+alwaysApply: true
+---
+
+# 打包输出
+
+所有程序打包结果统一放到 `D:\Projects\SCT\release\`。
+
+- Windows 安装包、MSI、签名文件、`latest.json`、`sct.exe`、平板 APK 都复制到这个目录。
+- `.\build.ps1` 和 `.\publish-update.ps1` 以 `release\` 为最终取用路径。
+- `src-tauri\target\` 只保留编译中间产物，不要再把它当成对外交付目录。

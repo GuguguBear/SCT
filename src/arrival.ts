@@ -1,6 +1,14 @@
 import { api, onArrival } from "./api";
-import { normalizeLang, setLang, t } from "./i18n";
+import { getLang, normalizeLang, setLang, t } from "./i18n";
+import { applyTheme, themePaint } from "./theme";
 import type { ArrivalAlert } from "./types";
+import { blockBrowserContextMenu } from "./context-menu";
+import { holdWithFx } from "./alert-fx";
+import { drawFittedText } from "./canvas-text";
+import { bindHudChrome, hudEditing } from "./hud-chrome";
+
+blockBrowserContextMenu();
+bindHudChrome();
 
 const root = document.querySelector("#arrival")!;
 let raf = 0;
@@ -13,40 +21,79 @@ function drawPanel(alert: ArrivalAlert, width: number, height: number) {
   const ctx = canvas.getContext("2d")!;
   ctx.clearRect(0, 0, width, height);
 
-  const pad = 10;
+  const pad = 12;
   const x = pad;
   const y = pad;
   const panelW = width - pad * 2;
   const panelH = height - pad * 2;
 
-  ctx.fillStyle = "rgba(5, 10, 14, 0.78)";
+  const paint = themePaint();
+  ctx.fillStyle = paint.fill;
   ctx.fillRect(x, y, panelW, panelH);
-  ctx.strokeStyle = "rgba(77, 226, 255, 0.9)";
+  ctx.strokeStyle = paint.stroke;
   ctx.lineWidth = 2;
   ctx.strokeRect(x + 1, y + 1, panelW - 2, panelH - 2);
+  ctx.fillStyle = paint.bar;
+  ctx.fillRect(x, y, 8, panelH);
+  ctx.fillRect(x, y, panelW, 4);
+  drawCorners(ctx, x, y, panelW, panelH, paint.accentSoft);
 
-  const titleSize = Math.max(12, Math.round(height * 0.07));
-  const nameSize = Math.max(22, Math.round(height * 0.22));
-  const enSize = Math.max(14, Math.round(height * 0.1));
-  const pathSize = Math.max(12, Math.round(height * 0.06));
+  const titleSize = Math.max(13, Math.round(height * 0.075));
+  const nameSize = Math.max(26, Math.round(height * 0.22));
+  const enSize = Math.max(15, Math.round(height * 0.09));
+  const pathSize = Math.max(12, Math.round(height * 0.055));
+  const lang = getLang();
+  const kindKey = alert.kind === "city" || alert.kind === "station" || alert.kind === "poi" ? `arrival.${alert.kind}` : "arrival.title";
+  const place = lang.startsWith("zh") ? alert.name_zh || alert.name_en : alert.name_en || alert.name_zh;
+  const maxTextW = panelW - 56;
 
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x + 16, y + 8, panelW - 28, panelH - 16);
+  ctx.clip();
   ctx.textAlign = "center";
-  ctx.fillStyle = "#4de2ff";
-  ctx.font = `600 ${titleSize}px Bahnschrift, Microsoft YaHei, sans-serif`;
-  ctx.fillText(`${alert.kind_zh}  ·  ${alert.kind_en}`, width / 2, y + panelH * 0.22);
+  ctx.fillStyle = paint.title;
+  drawFittedText(ctx, t(kindKey), width / 2, y + panelH * 0.17, maxTextW, titleSize, { family: paint.font });
 
-  ctx.fillStyle = "#f2fbff";
-  ctx.font = `700 ${nameSize}px Bahnschrift, Microsoft YaHei, sans-serif`;
-  ctx.fillText(t("arrival.at", { name: alert.name_zh || alert.name_en }), width / 2, y + panelH * 0.48);
+  ctx.shadowColor = paint.glow;
+  ctx.shadowBlur = 16;
+  ctx.fillStyle = paint.name;
+  drawFittedText(ctx, t("arrival.at", { name: place }), width / 2, y + panelH * 0.46, maxTextW, nameSize, {
+    maxLines: 2,
+    maxHeight: panelH * 0.4,
+    family: paint.font,
+  });
+  ctx.shadowBlur = 0;
 
-  ctx.fillStyle = "#ffb000";
-  ctx.font = `600 ${enSize}px Bahnschrift, Segoe UI, sans-serif`;
-  ctx.fillText(`ARRIVED AT ${alert.name_en.toUpperCase()}`, width / 2, y + panelH * 0.68);
+  ctx.fillStyle = paint.amber;
+  drawFittedText(ctx, place, width / 2, y + panelH * 0.74, maxTextW, enSize, {
+    family: paint.font,
+  });
 
-  ctx.fillStyle = "#9bb4c2";
-  ctx.font = `500 ${pathSize}px Bahnschrift, Microsoft YaHei, sans-serif`;
-  ctx.fillText(alert.path, width / 2, y + panelH * 0.86);
+  ctx.fillStyle = paint.muted;
+  drawFittedText(ctx, alert.path, width / 2, y + panelH * 0.88, maxTextW, pathSize, { weight: 500, family: paint.font });
+  ctx.restore();
   return canvas;
+}
+
+function drawCorners(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string) {
+  const arm = 18;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x, y + arm);
+  ctx.lineTo(x, y);
+  ctx.lineTo(x + arm, y);
+  ctx.moveTo(x + w - arm, y);
+  ctx.lineTo(x + w, y);
+  ctx.lineTo(x + w, y + arm);
+  ctx.moveTo(x, y + h - arm);
+  ctx.lineTo(x, y + h);
+  ctx.lineTo(x + arm, y + h);
+  ctx.moveTo(x + w - arm, y + h);
+  ctx.lineTo(x + w, y + h);
+  ctx.lineTo(x + w, y + h - arm);
+  ctx.stroke();
 }
 
 function blitMosaic(
@@ -110,19 +157,39 @@ async function show(alert: ArrivalAlert) {
   window.clearTimeout(holdTimer);
   const settings = await api.getSettings().catch(() => null);
   setLang(normalizeLang(settings?.ui_language));
+  applyTheme(settings?.ui_theme);
   const width = Math.max(480, settings?.arrival_panel_width ?? window.innerWidth);
   const height = Math.max(160, settings?.arrival_panel_height ?? window.innerHeight);
   root.innerHTML = `<canvas id="mosaic" width="${width}" height="${height}"></canvas>`;
   const canvas = document.querySelector("#mosaic") as HTMLCanvasElement;
   const source = drawPanel(alert, width, height);
   await animate(canvas, source, 36, 1, 0.2, 1, 900);
-  await new Promise<void>((resolve) => {
-    holdTimer = window.setTimeout(resolve, 3200);
+  await holdWithFx(canvas, source, preview || hudEditing() ? 20000 : 3200, "cyan", (id) => {
+    raf = id;
   });
+  if (hudEditing()) return;
   await animate(canvas, source, 1, 40, 1, 0, 900);
   root.innerHTML = "";
 }
 
-onArrival((alert) => {
-  show(alert).catch(() => undefined);
-});
+const previewParams = new URLSearchParams(location.search);
+const preview = previewParams.get("preview");
+if (preview) {
+  document.body.style.background = "#071018";
+  show({
+    kind: previewParams.get("kind") || "station",
+    kind_zh: "空间站",
+    kind_en: "STATION",
+    name_zh: previewParams.get("name_zh") || previewParams.get("name") || "奥丽莎港",
+    name_en: previewParams.get("name_en") || previewParams.get("name") || "Port Olisar",
+    location_id: "preview",
+    path: previewParams.get("path") || "Stanton / Crusader",
+    voice: "",
+    voice_zh: "",
+    voice_en: "",
+  }).catch(() => undefined);
+} else {
+  onArrival((alert) => {
+    show(alert).catch(() => undefined);
+  });
+}

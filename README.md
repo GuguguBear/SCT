@@ -1,10 +1,34 @@
 # SCT (StarCitizenTools)
 
-**English** · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [Deutsch](README.de.md) · [한국어](README.ko.md) · [日本語](README.ja.md)
+**English** · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [Deutsch](README.de.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [Русский](README.ru.md)
 
 SCT is an unofficial companion for Star Citizen, built on the Star Citizen SDK / Telemetry API published by Roberts Space Industries. It shows live telemetry, provides an in-game overlay, lets the player trigger currently allowed official actions, offers a local or cloud AI voice assistant, and can be controlled from a tablet on the same local network.
 
 This project is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games.
+
+Official site: https://starcitizentools.app
+Backup site: https://sct.cltbbs.com
+Guide: https://starcitizentools.app/en/guide
+
+## Made by GuguguBear
+
+SCT (StarCitizenTools) is made by **GuguguBear**.
+
+- QQ group: `1137174074`
+- Discord: https://discord.com/invite/nK3shTrhx4
+- About: https://starcitizentools.app/en/about
+
+Feature requests, ideas, and suggestions are welcome.
+
+## Related sites
+
+These sites are maintained separately from SCT.
+
+- Cheras Liberation Pirate Group: https://spacexmod.com
+- CODE ZERO rescue: https://cz.cltbbs.com
+- StarIndex: https://sci.cltbbs.com
+- SC LMW: https://sclmw.cltbbs.com
+- Star Citizen board: https://cltbbs.com/b/starcitizen
 
 ## Project statement
 
@@ -16,6 +40,7 @@ This project is an SDK companion made to follow the current Cloud Imperium Games
 - Only actions the game currently lists, and that the official interface allows, can be triggered. Features the interface does not provide are not invented or bypassed.
 - The tool, documentation, and all features stay free. There is no charge, advertising, sponsor wall, paid bundle, or required purchase.
 - The project uses its own names, SCT and StarCitizenTools. It does not use RSI, CIG, or Star Citizen logos, official art, or official names as its brand.
+- The About page shows the official Star Citizen Made By The Community mark from the RSI Fan Kit, with the unofficial notice and the required trademark notice. That mark is not the SCT brand.
 - Forks and public derivatives must keep the unofficial, independent notice and the same free, player-controlled requirements. Use a new name. Do not use Star Citizen SDK or Telemetry Viewer as a fork name.
 - Star Citizen SDK materials included in this repository remain under `vendor/starcitizen-sdk/LICENSE`. Recipients of those SDK materials receive the corresponding licence directly from RSI. This project does not add conflicting restrictions to those RSI materials.
 
@@ -31,6 +56,7 @@ Star Citizen, Squadron 42, Roberts Space Industries, Cloud Imperium Games, and r
 - Voice input and spoken replies
 - Demo mode when the game is not running
 - After the player enables it, a tablet or phone on the same local network can pair, view telemetry, and trigger currently available actions
+- An Android APK for phones and tablets is coming soon. Until the public download is available, open the address shown on the PC in a browser
 
 This project cannot provide information the official interface does not give, such as nearby player lists, other players' lock state, or combat controls that are not exposed. The Telemetry API may change with game versions.
 
@@ -63,9 +89,9 @@ The desktop app checks for new versions from the public update channel:
 
 The update channel stays public so installed clients can keep downloading updates. Packages in a private repository cannot be downloaded by a client that is not signed in.
 
-The tablet APK does not currently have its own automatic update. The tablet page is served by SCT on the computer over the local network. After the desktop app is updated, reopening the tablet page shows the new page. The APK shell itself needs a new install.
+An Android APK for phones and tablets is coming soon. Until the public download is available, open the address shown on the PC in a phone or tablet browser and pair. The APK does not currently have its own automatic update. The page is served by SCT on the computer over the local network. After the desktop app is updated, reopening the page shows the new page. The APK shell itself needs a new install.
 
-To publish a new version, raise the version in `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml`, then run:
+To publish a new version, run the command below. The script raises the version first, because installed clients ignore an update whose version is not higher:
 
 ```powershell
 .\publish-update.ps1 -Notes "Update notes"
@@ -80,7 +106,7 @@ npm install
 npm run tauri dev
 ```
 
-Build the desktop app and tablet APK:
+Build the desktop app and tablet APK. Finished packages are written to `release\`:
 
 ```powershell
 .\build.ps1

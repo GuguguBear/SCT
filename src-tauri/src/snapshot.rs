@@ -63,7 +63,7 @@ impl Default for Snapshot {
             last_error: None,
             demo: false,
             sequence: None,
-            game_state: "未知".into(),
+            game_state: "unknown".into(),
             menu_open: false,
             locomotion: "—".into(),
             crew_role: "—".into(),
@@ -153,10 +153,10 @@ fn text_of(map: &BTreeMap<String, FieldReading>, id: &str) -> String {
 
 fn game_state_label(frame: &TelemetryStreamResponse) -> String {
     match frame.game.as_ref().map(|g| g.state) {
-        Some(1) => "主菜单".into(),
-        Some(2) => "加载中".into(),
-        Some(3) => "游戏中".into(),
-        _ => "未知".into(),
+        Some(1) => "menu".into(),
+        Some(2) => "loading".into(),
+        Some(3) => "in_game".into(),
+        _ => "unknown".into(),
     }
 }
 
@@ -236,7 +236,8 @@ fn group_of(id: &str) -> &'static str {
     }
 }
 
-pub fn compact_summary(snapshot: &Snapshot) -> String {
+pub fn compact_summary(snapshot: &Snapshot, lang: &str) -> String {
+    let labels = summary_labels(lang);
     let pick = |id: &str| {
         snapshot
             .by_id
@@ -245,12 +246,15 @@ pub fn compact_summary(snapshot: &Snapshot) -> String {
             .unwrap_or_else(|| format!("{id} —"))
     };
     let mut lines = vec![
-        format!("连接: {}", snapshot.status),
-        format!("会话: {}", snapshot.game_state),
-        format!("玩家: {}", snapshot.player_name),
-        format!("位置: {}", snapshot.location),
-        format!("姿态: {} / {} / {}", snapshot.locomotion, snapshot.crew_role, snapshot.operator_mode),
-        format!("载具: {}", snapshot.vehicle_name),
+        format!("{}: {}", labels.0, snapshot.status),
+        format!("{}: {}", labels.1, snapshot.game_state),
+        format!("{}: {}", labels.2, snapshot.player_name),
+        format!("{}: {}", labels.3, snapshot.location),
+        format!(
+            "{}: {} / {} / {}",
+            labels.4, snapshot.locomotion, snapshot.crew_role, snapshot.operator_mode
+        ),
+        format!("{}: {}", labels.5, snapshot.vehicle_name),
         pick("speed"),
         pick("alt"),
         pick("heading"),
@@ -267,9 +271,21 @@ pub fn compact_summary(snapshot: &Snapshot) -> String {
     ];
     if let Some(contract) = &snapshot.contract {
         lines.push(format!(
-            "合同: {} | {} | {}/{}",
-            contract.title, contract.objective, contract.completed, contract.total
+            "{}: {} | {} | {}/{}",
+            labels.6, contract.title, contract.objective, contract.completed, contract.total
         ));
     }
     lines.join("\n")
+}
+
+fn summary_labels(lang: &str) -> (&'static str, &'static str, &'static str, &'static str, &'static str, &'static str, &'static str) {
+    match lang {
+        "zh-TW" => ("連線", "階段", "玩家", "位置", "姿態", "載具", "合約"),
+        "zh-CN" => ("连接", "阶段", "玩家", "位置", "姿态", "载具", "合同"),
+        "de" => ("Verbindung", "Phase", "Spieler", "Ort", "Haltung", "Schiff", "Auftrag"),
+        "ko" => ("연결", "단계", "플레이어", "위치", "자세", "함선", "계약"),
+        "ja" => ("接続", "段階", "プレイヤー", "位置", "姿勢", "艦船", "契約"),
+        "ru" => ("Связь", "Этап", "Игрок", "Место", "Поза", "Корабль", "Контракт"),
+        _ => ("Link", "Phase", "Player", "Location", "Stance", "Ship", "Contract"),
+    }
 }

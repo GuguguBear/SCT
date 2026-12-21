@@ -71,6 +71,7 @@ export type SettingsView = {
   overlay_y: number;
   overlay_width: number;
   overlay_height: number;
+  hud_opacity: number;
   arrival_alert_enabled: boolean;
   arrival_voice_enabled: boolean;
   arrival_voice_mode: "both" | "zh" | "en";
@@ -94,12 +95,65 @@ export type SettingsView = {
   threat_alert_enabled: boolean;
   threat_voice_enabled: boolean;
   state_voice_enabled: boolean;
+  state_voice_items: string[];
+  board_alert_enabled: boolean;
+  board_voice_enabled: boolean;
+  door_alert_enabled: boolean;
   auto_update_enabled: boolean;
   lan_enabled: boolean;
   lan_port: number;
   lan_pin: string;
   lan_urls: string[];
-  ui_language: "en" | "de" | "ko" | "ja" | "zh-CN" | "zh-TW";
+  ui_language: "en" | "de" | "ko" | "ja" | "ru" | "zh-CN" | "zh-TW";
+  ui_theme: "bridge" | "day" | "night" | "industrial" | "dos" | "lime";
+  setup_done: boolean;
+  auto_reconnect: boolean;
+  overlay_fields: string[];
+  quick_actions: string[];
+  threshold_alert_enabled: boolean;
+  threshold_voice_enabled: boolean;
+  alert_h2: number;
+  alert_qt: number;
+  alert_shields: number;
+  alert_hull: number;
+  alert_oxygen: number;
+  diet_alert_enabled: boolean;
+  diet_voice_enabled: boolean;
+  diet_notice: number;
+  diet_warn: number;
+  diet_critical: number;
+};
+
+export type FlightEvent = {
+  at_ms: number;
+  kind: string;
+  zh: string;
+  en: string;
+};
+
+export type FlightSummary = {
+  started_ms: number | null;
+  events: FlightEvent[];
+  fuel_start: number | null;
+  fuel_end: number | null;
+  location: string;
+  contract: string;
+};
+
+export type DietAlert = {
+  id: string;
+  level: string;
+  ratio: number;
+  zh: string;
+  en: string;
+  voice_zh: string;
+  voice_en: string;
+};
+
+export type ThresholdAlert = {
+  id: string;
+  zh: string;
+  en: string;
 };
 
 export type AiProvider = {
@@ -138,12 +192,30 @@ export type ChatResult = {
   pending_action: PendingAction | null;
 };
 
+export type DoorAlert = {
+  kind: string;
+  state: string;
+  title_zh: string;
+  title_en: string;
+  detail_zh: string;
+  detail_en: string;
+};
+
 export type ThreatAlert = {
   id: string;
   level: string;
   title_zh: string;
   title_en: string;
   detail: string;
+  voice_zh: string;
+  voice_en: string;
+};
+
+export type BoardAlert = {
+  ship: string;
+  role: string;
+  mode: string;
+  path: string;
   voice_zh: string;
   voice_en: string;
 };

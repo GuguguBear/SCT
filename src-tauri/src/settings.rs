@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::{fs, path::PathBuf};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -55,9 +56,17 @@ pub struct Settings {
     pub threat_alert_enabled: bool,
     pub threat_voice_enabled: bool,
     pub state_voice_enabled: bool,
+    #[serde(default = "default_state_voice_items")]
+    pub state_voice_items: Vec<String>,
+    #[serde(default = "default_true")]
+    pub board_alert_enabled: bool,
+    #[serde(default = "default_true")]
+    pub board_voice_enabled: bool,
+    #[serde(default = "default_true")]
+    pub door_alert_enabled: bool,
     #[serde(default = "default_true")]
     pub auto_update_enabled: bool,
-    #[serde(default = "default_true")]
+    #[serde(default = "default_false")]
     pub lan_enabled: bool,
     #[serde(default = "default_lan_port")]
     pub lan_port: u16,
@@ -65,6 +74,50 @@ pub struct Settings {
     pub lan_pin: String,
     #[serde(default = "default_ui_language")]
     pub ui_language: String,
+    #[serde(default = "default_ui_theme")]
+    pub ui_theme: String,
+    #[serde(default)]
+    pub setup_done: bool,
+    #[serde(default = "default_true")]
+    pub auto_reconnect: bool,
+    #[serde(default = "default_overlay_fields")]
+    pub overlay_fields: Vec<String>,
+    #[serde(default)]
+    pub quick_actions: Vec<String>,
+    #[serde(default = "default_true")]
+    pub threshold_alert_enabled: bool,
+    #[serde(default = "default_true")]
+    pub threshold_voice_enabled: bool,
+    #[serde(default = "default_quarter")]
+    pub alert_h2: f32,
+    #[serde(default = "default_fifth")]
+    pub alert_qt: f32,
+    #[serde(default = "default_quarter")]
+    pub alert_shields: f32,
+    #[serde(default = "default_hull")]
+    pub alert_hull: f32,
+    #[serde(default = "default_quarter")]
+    pub alert_oxygen: f32,
+    #[serde(default = "default_true")]
+    pub diet_alert_enabled: bool,
+    #[serde(default = "default_true")]
+    pub diet_voice_enabled: bool,
+    #[serde(default = "default_half")]
+    pub diet_notice: f32,
+    #[serde(default = "default_quarter")]
+    pub diet_warn: f32,
+    #[serde(default = "default_tenth")]
+    pub diet_critical: f32,
+    #[serde(default = "default_hud_opacity")]
+    pub hud_opacity: f32,
+    #[serde(default)]
+    pub hud_positions: BTreeMap<String, HudPos>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct HudPos {
+    pub x: i32,
+    pub y: i32,
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -120,11 +173,34 @@ impl Default for Settings {
             threat_alert_enabled: true,
             threat_voice_enabled: true,
             state_voice_enabled: true,
+            state_voice_items: default_state_voice_items(),
+            board_alert_enabled: true,
+            board_voice_enabled: true,
+            door_alert_enabled: true,
             auto_update_enabled: true,
-            lan_enabled: true,
+            lan_enabled: false,
             lan_port: 29420,
             lan_pin: String::new(),
-            ui_language: "zh-CN".into(),
+            ui_language: detect_os_language(),
+            ui_theme: default_ui_theme(),
+            setup_done: false,
+            auto_reconnect: true,
+            overlay_fields: default_overlay_fields(),
+            quick_actions: Vec::new(),
+            threshold_alert_enabled: true,
+            threshold_voice_enabled: true,
+            alert_h2: 0.25,
+            alert_qt: 0.20,
+            alert_shields: 0.25,
+            alert_hull: 0.30,
+            alert_oxygen: 0.25,
+            diet_alert_enabled: true,
+            diet_voice_enabled: true,
+            diet_notice: 0.50,
+            diet_warn: 0.25,
+            diet_critical: 0.10,
+            hud_opacity: 1.0,
+            hud_positions: BTreeMap::new(),
         }
     }
 }
@@ -201,12 +277,35 @@ impl Settings {
             threat_alert_enabled: self.threat_alert_enabled,
             threat_voice_enabled: self.threat_voice_enabled,
             state_voice_enabled: self.state_voice_enabled,
+            state_voice_items: normalize_state_voice_items(&self.state_voice_items),
+            board_alert_enabled: self.board_alert_enabled,
+            board_voice_enabled: self.board_voice_enabled,
+            door_alert_enabled: self.door_alert_enabled,
             auto_update_enabled: self.auto_update_enabled,
             lan_enabled: self.lan_enabled,
             lan_port: self.lan_port,
             lan_pin: self.lan_pin.clone(),
             lan_urls: crate::lan::lan_urls(self.lan_port),
             ui_language: normalize_language(&self.ui_language),
+            ui_theme: normalize_theme(&self.ui_theme),
+            setup_done: self.setup_done,
+            auto_reconnect: self.auto_reconnect,
+            overlay_fields: normalize_overlay_fields(&self.overlay_fields),
+            quick_actions: self.quick_actions.clone(),
+            threshold_alert_enabled: self.threshold_alert_enabled,
+            threshold_voice_enabled: self.threshold_voice_enabled,
+            alert_h2: self.alert_h2,
+            alert_qt: self.alert_qt,
+            alert_shields: self.alert_shields,
+            alert_hull: self.alert_hull,
+            alert_oxygen: self.alert_oxygen,
+            diet_alert_enabled: self.diet_alert_enabled,
+            diet_voice_enabled: self.diet_voice_enabled,
+            diet_notice: self.diet_notice,
+            diet_warn: self.diet_warn,
+            diet_critical: self.diet_critical,
+            hud_opacity: self.hud_opacity,
+            hud_positions: self.hud_positions.clone(),
         }
     }
 }
@@ -255,12 +354,35 @@ pub struct SettingsView {
     pub threat_alert_enabled: bool,
     pub threat_voice_enabled: bool,
     pub state_voice_enabled: bool,
+    pub state_voice_items: Vec<String>,
+    pub board_alert_enabled: bool,
+    pub board_voice_enabled: bool,
+    pub door_alert_enabled: bool,
     pub auto_update_enabled: bool,
     pub lan_enabled: bool,
     pub lan_port: u16,
     pub lan_pin: String,
     pub lan_urls: Vec<String>,
     pub ui_language: String,
+    pub ui_theme: String,
+    pub setup_done: bool,
+    pub auto_reconnect: bool,
+    pub overlay_fields: Vec<String>,
+    pub quick_actions: Vec<String>,
+    pub threshold_alert_enabled: bool,
+    pub threshold_voice_enabled: bool,
+    pub alert_h2: f32,
+    pub alert_qt: f32,
+    pub alert_shields: f32,
+    pub alert_hull: f32,
+    pub alert_oxygen: f32,
+    pub diet_alert_enabled: bool,
+    pub diet_voice_enabled: bool,
+    pub diet_notice: f32,
+    pub diet_warn: f32,
+    pub diet_critical: f32,
+    pub hud_opacity: f32,
+    pub hud_positions: BTreeMap<String, HudPos>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -307,16 +429,40 @@ pub struct SettingsPatch {
     pub threat_alert_enabled: Option<bool>,
     pub threat_voice_enabled: Option<bool>,
     pub state_voice_enabled: Option<bool>,
+    pub state_voice_items: Option<Vec<String>>,
+    pub board_alert_enabled: Option<bool>,
+    pub board_voice_enabled: Option<bool>,
+    pub door_alert_enabled: Option<bool>,
     pub auto_update_enabled: Option<bool>,
     pub lan_enabled: Option<bool>,
     pub lan_port: Option<u16>,
     pub lan_pin: Option<String>,
     pub ui_language: Option<String>,
+    pub ui_theme: Option<String>,
+    pub setup_done: Option<bool>,
+    pub auto_reconnect: Option<bool>,
+    pub overlay_fields: Option<Vec<String>>,
+    pub quick_actions: Option<Vec<String>>,
+    pub threshold_alert_enabled: Option<bool>,
+    pub threshold_voice_enabled: Option<bool>,
+    pub alert_h2: Option<f32>,
+    pub alert_qt: Option<f32>,
+    pub alert_shields: Option<f32>,
+    pub alert_hull: Option<f32>,
+    pub alert_oxygen: Option<f32>,
+    pub diet_alert_enabled: Option<bool>,
+    pub diet_voice_enabled: Option<bool>,
+    pub diet_notice: Option<f32>,
+    pub diet_warn: Option<f32>,
+    pub diet_critical: Option<f32>,
+    pub hud_opacity: Option<f32>,
+    pub hud_positions: Option<BTreeMap<String, HudPos>>,
 }
 
 pub fn settings_path() -> PathBuf {
     dirs::data_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
+        .or_else(dirs::home_dir)
+        .unwrap_or_else(std::env::temp_dir)
         .join("SCT")
         .join("settings.json")
 }
@@ -470,6 +616,18 @@ pub fn apply_patch(settings: &mut Settings, patch: SettingsPatch) {
     if let Some(v) = patch.state_voice_enabled {
         settings.state_voice_enabled = v;
     }
+    if let Some(v) = patch.state_voice_items {
+        settings.state_voice_items = normalize_state_voice_items(&v);
+    }
+    if let Some(v) = patch.board_alert_enabled {
+        settings.board_alert_enabled = v;
+    }
+    if let Some(v) = patch.board_voice_enabled {
+        settings.board_voice_enabled = v;
+    }
+    if let Some(v) = patch.door_alert_enabled {
+        settings.door_alert_enabled = v;
+    }
     if let Some(v) = patch.auto_update_enabled {
         settings.auto_update_enabled = v;
     }
@@ -487,6 +645,64 @@ pub fn apply_patch(settings: &mut Settings, patch: SettingsPatch) {
     }
     if let Some(v) = patch.ui_language {
         settings.ui_language = normalize_language(&v);
+    }
+    if let Some(v) = patch.ui_theme {
+        settings.ui_theme = normalize_theme(&v);
+    }
+    if let Some(v) = patch.setup_done {
+        settings.setup_done = v;
+    }
+    if let Some(v) = patch.auto_reconnect {
+        settings.auto_reconnect = v;
+    }
+    if let Some(v) = patch.overlay_fields {
+        settings.overlay_fields = normalize_overlay_fields(&v);
+    }
+    if let Some(v) = patch.quick_actions {
+        settings.quick_actions = v.into_iter().filter(|item| !item.trim().is_empty()).take(12).collect();
+    }
+    if let Some(v) = patch.threshold_alert_enabled {
+        settings.threshold_alert_enabled = v;
+    }
+    if let Some(v) = patch.threshold_voice_enabled {
+        settings.threshold_voice_enabled = v;
+    }
+    if let Some(v) = patch.alert_h2 {
+        settings.alert_h2 = v.clamp(0.05, 0.8);
+    }
+    if let Some(v) = patch.alert_qt {
+        settings.alert_qt = v.clamp(0.05, 0.8);
+    }
+    if let Some(v) = patch.alert_shields {
+        settings.alert_shields = v.clamp(0.05, 0.8);
+    }
+    if let Some(v) = patch.alert_hull {
+        settings.alert_hull = v.clamp(0.05, 0.8);
+    }
+    if let Some(v) = patch.alert_oxygen {
+        settings.alert_oxygen = v.clamp(0.05, 0.8);
+    }
+    if let Some(v) = patch.diet_alert_enabled {
+        settings.diet_alert_enabled = v;
+    }
+    if let Some(v) = patch.diet_voice_enabled {
+        settings.diet_voice_enabled = v;
+    }
+    if let Some(v) = patch.diet_notice {
+        settings.diet_notice = v.clamp(0.20, 0.90);
+    }
+    if let Some(v) = patch.diet_warn {
+        settings.diet_warn = v.clamp(0.10, 0.70);
+    }
+    if let Some(v) = patch.diet_critical {
+        settings.diet_critical = v.clamp(0.05, 0.40);
+    }
+    normalize_diet_thresholds(settings);
+    if let Some(v) = patch.hud_opacity {
+        settings.hud_opacity = v.clamp(0.25, 1.0);
+    }
+    if let Some(v) = patch.hud_positions {
+        settings.hud_positions = v;
     }
 }
 
@@ -525,6 +741,15 @@ pub fn resolve_voice_defaults(settings: &mut Settings) {
         settings.lan_pin = crate::lan::generate_pin();
     }
     settings.ui_language = normalize_language(&settings.ui_language);
+    settings.ui_theme = normalize_theme(&settings.ui_theme);
+    settings.state_voice_items = normalize_state_voice_items(&settings.state_voice_items);
+    if settings.state_voice_items == legacy_default_state_voice_items() {
+        settings.state_voice_items = default_state_voice_items();
+    }
+    settings.overlay_fields = normalize_overlay_fields(&settings.overlay_fields);
+    if settings.quick_actions.len() > 12 {
+        settings.quick_actions.truncate(12);
+    }
 }
 
 fn is_legacy_default_voice(id: &str) -> bool {
@@ -533,6 +758,10 @@ fn is_legacy_default_voice(id: &str) -> bool {
 
 fn default_true() -> bool {
     true
+}
+
+fn default_false() -> bool {
+    false
 }
 
 fn default_one() -> f32 {
@@ -552,12 +781,175 @@ fn default_lan_port() -> u16 {
 }
 
 fn default_ui_language() -> String {
-    "zh-CN".into()
+    detect_os_language()
+}
+
+fn default_ui_theme() -> String {
+    "bridge".into()
+}
+
+fn normalize_theme(value: &str) -> String {
+    match value {
+        "bridge" | "day" | "night" | "industrial" | "dos" | "lime" => value.to_string(),
+        _ => default_ui_theme(),
+    }
+}
+
+fn default_state_voice_items() -> Vec<String> {
+    crate::watch::state_voice_ids()
+        .filter(|id| *id != "boost_engaged" && *id != "ifcs_g_safe")
+        .map(str::to_string)
+        .collect()
+}
+
+fn legacy_default_state_voice_items() -> Vec<String> {
+    crate::watch::state_voice_ids()
+        .filter(|id| *id != "boost_engaged")
+        .map(str::to_string)
+        .collect()
+}
+
+fn normalize_state_voice_items(items: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for id in crate::watch::state_voice_ids() {
+        if items.iter().any(|item| item == id) && !out.iter().any(|item| item == id) {
+            out.push(id.to_string());
+        }
+    }
+    out
+}
+
+fn default_overlay_fields() -> Vec<String> {
+    ["speed", "alt", "heading", "h2_fuel", "qt_fuel", "shields", "hull", "master_mode"]
+        .into_iter()
+        .map(str::to_string)
+        .collect()
+}
+
+fn default_quarter() -> f32 {
+    0.25
+}
+
+fn default_fifth() -> f32 {
+    0.20
+}
+
+fn default_hull() -> f32 {
+    0.30
+}
+
+fn default_half() -> f32 {
+    0.50
+}
+
+fn default_tenth() -> f32 {
+    0.10
+}
+
+fn default_hud_opacity() -> f32 {
+    1.0
+}
+
+fn normalize_diet_thresholds(settings: &mut Settings) {
+    settings.diet_critical = settings.diet_critical.clamp(0.05, 0.40);
+    settings.diet_warn = settings.diet_warn.clamp(settings.diet_critical + 0.05, 0.70);
+    settings.diet_notice = settings.diet_notice.clamp(settings.diet_warn + 0.05, 0.90);
+}
+
+pub fn normalize_overlay_fields(fields: &[String]) -> Vec<String> {
+    const ALLOWED: &[&str] = &[
+        "speed", "alt", "radar_alt", "heading", "h2_fuel", "qt_fuel", "shields", "hull", "health",
+        "master_mode", "gear", "qt_state", "qt_eta", "qt_dest", "oxygen", "g_current", "vtol",
+        "doors_open", "doors_lock", "shield_front", "shield_back", "shield_left", "shield_right",
+        "lights", "crime_stat",
+    ];
+    let mut out = Vec::new();
+    for field in fields {
+        if ALLOWED.contains(&field.as_str()) && !out.iter().any(|item| item == field) {
+            out.push(field.clone());
+        }
+    }
+    if out.is_empty() {
+        default_overlay_fields()
+    } else {
+        out
+    }
 }
 
 fn normalize_language(value: &str) -> String {
     match value {
-        "en" | "de" | "ko" | "ja" | "zh-CN" | "zh-TW" => value.into(),
-        _ => "zh-CN".into(),
+        "en" | "de" | "ko" | "ja" | "ru" | "zh-CN" | "zh-TW" => value.into(),
+        _ => detect_os_language(),
+    }
+}
+
+pub fn detect_os_language() -> String {
+    map_locale(&os_locale())
+}
+
+fn os_locale() -> String {
+    #[cfg(windows)]
+    {
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetUserDefaultLocaleName(lp_locale_name: *mut u16, cch_locale_name: i32) -> i32;
+        }
+        let mut buf = [0u16; 85];
+        let len = unsafe { GetUserDefaultLocaleName(buf.as_mut_ptr(), buf.len() as i32) };
+        if len > 1 {
+            return String::from_utf16_lossy(&buf[..(len as usize - 1)]);
+        }
+    }
+    for key in ["LC_ALL", "LC_MESSAGES", "LANG"] {
+        if let Ok(value) = std::env::var(key) {
+            if !value.trim().is_empty() {
+                return value;
+            }
+        }
+    }
+    String::new()
+}
+
+fn map_locale(raw: &str) -> String {
+    let value = raw.replace('_', "-").to_ascii_lowercase();
+    if value.starts_with("zh-tw")
+        || value.starts_with("zh-hk")
+        || value.starts_with("zh-mo")
+        || value.starts_with("zh-hant")
+    {
+        "zh-TW".into()
+    } else if value.starts_with("zh") {
+        "zh-CN".into()
+    } else if value.starts_with("de") {
+        "de".into()
+    } else if value.starts_with("ko") {
+        "ko".into()
+    } else if value.starts_with("ja") {
+        "ja".into()
+    } else if value.starts_with("ru") {
+        "ru".into()
+    } else {
+        "en".into()
+    }
+}
+
+#[cfg(test)]
+mod language_tests {
+    use super::map_locale;
+
+    #[test]
+    fn maps_supported_system_locales() {
+        assert_eq!(map_locale("zh-CN"), "zh-CN");
+        assert_eq!(map_locale("zh-Hans-CN"), "zh-CN");
+        assert_eq!(map_locale("zh-TW"), "zh-TW");
+        assert_eq!(map_locale("zh-HK"), "zh-TW");
+        assert_eq!(map_locale("zh-Hant"), "zh-TW");
+        assert_eq!(map_locale("en-US"), "en");
+        assert_eq!(map_locale("de-DE"), "de");
+        assert_eq!(map_locale("ko-KR"), "ko");
+        assert_eq!(map_locale("ja-JP"), "ja");
+        assert_eq!(map_locale("ru-RU"), "ru");
+        assert_eq!(map_locale("fr-FR"), "en");
+        assert_eq!(map_locale(""), "en");
     }
 }
