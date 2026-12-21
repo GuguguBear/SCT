@@ -32,6 +32,7 @@ export default defineConfig(() => ({
         board: resolve(root, "board.html"),
         door: resolve(root, "door.html"),
         diet: resolve(root, "diet.html"),
+        wheel: resolve(root, "wheel.html"),
       },
     },
   },

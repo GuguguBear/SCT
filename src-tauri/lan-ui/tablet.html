@@ -370,7 +370,9 @@
       }
 
       function renderDeck() {
-        const actions = snapshot?.actions || [];
+        const rawActions = snapshot?.actions || [];
+        const lightsToggle = rawActions.some((action) => action.action_name === "v_lights");
+        const actions = lightsToggle ? rawActions.filter((action) => action.action_name !== "v_lights_on" && action.action_name !== "v_lights_off") : rawActions;
         const nextKey = actions.map((action) => action.action_name + ":" + action.holdable).join("|");
         if (!deckReady || nextKey !== actionKey) {
           actionKey = nextKey;

@@ -12,6 +12,7 @@ pub struct ChatMessage {
 #[derive(Clone, Debug, Serialize)]
 pub struct ChatResult {
     pub reply: String,
+    pub spoken: String,
     pub pending_action: Option<PendingAction>,
 }
 
@@ -102,12 +103,17 @@ pub async fn chat(
         let tool_calls = message["tool_calls"].as_array().cloned().unwrap_or_default();
         if tool_calls.is_empty() {
             let reply = message["content"].as_str().unwrap_or("").trim().to_string();
+            if reply.is_empty() {
+                return Ok(ChatResult {
+                    reply: "err.aiNoReply".into(),
+                    spoken: String::new(),
+                    pending_action: pending,
+                });
+            }
+            let (reply, spoken) = split_spoken_reply(&reply);
             return Ok(ChatResult {
-                reply: if reply.is_empty() {
-                    "err.aiNoReply".into()
-                } else {
-                    reply
-                },
+                reply,
+                spoken,
                 pending_action: pending,
             });
         }
@@ -129,6 +135,7 @@ pub async fn chat(
 
     Ok(ChatResult {
         reply: "err.aiTools".into(),
+        spoken: String::new(),
         pending_action: pending,
     })
 }
@@ -152,11 +159,14 @@ fn system_prompt(allow_telemetry: bool, snapshot: &Snapshot, lang: &str) -> Stri
         "The player has not allowed telemetry to be sent to cloud AI. Do not guess live data. Suggest a local model or turning on sharing.".into()
     };
     format!(
-        "You are the cockpit assistant of SCT (StarCitizenTools). Reply briefly in {language}. \
+        "You are the cockpit assistant of SCT (StarCitizenTools). Reply in {language}. \
 SCT is unofficial and not affiliated with RSI/CIG. \
 You may explain current status, contracts, and ship readings. \
 Do not automate gameplay. Any game action must be explicitly confirmed by the player. \
 If the player asks to perform an action, call propose_game_action and do not claim it already happened. \
+Write the on-screen answer in plain text. Do not use Markdown, asterisks, headings, or decorative symbols. \
+After the on-screen answer, add a final line that starts with [[speak]] and then one or two short spoken sentences with only the key point. \
+The spoken line must sound natural when read aloud. Do not read lists, labels, or the full on-screen text. \
 {telemetry}"
     )
 }
@@ -249,5 +259,91 @@ fn run_tool(
             format!("已提议动作 {action_name}，等待玩家确认。原因：{reason}")
         }
         _ => format!("未知工具 {name}"),
+    }
+}
+
+fn split_spoken_reply(raw: &str) -> (String, String) {
+    let marker = "[[speak]]";
+    let (display, spoken) = if let Some(index) = raw.rfind(marker) {
+        (
+            raw[..index].trim().to_string(),
+            raw[index + marker.len()..].trim().to_string(),
+        )
+    } else {
+        (raw.trim().to_string(), String::new())
+    };
+    let reply = clean_speech_text(&display);
+    let spoken = if spoken.is_empty() {
+        shorten_for_speech(&reply)
+    } else {
+        clean_speech_text(&spoken)
+    };
+    (reply, spoken)
+}
+
+fn clean_speech_text(text: &str) -> String {
+    let mut out = String::new();
+    for line in text.lines() {
+        let mut line = line.trim().to_string();
+        while line.starts_with('#') {
+            line = line.trim_start_matches('#').trim().to_string();
+        }
+        line = line.replace("**", "").replace("__", "").replace('`', "");
+        if let Some(rest) = line.strip_prefix("- ") {
+            line = rest.to_string();
+        }
+        if !line.is_empty() {
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            out.push_str(&line);
+        }
+    }
+    out
+}
+
+fn shorten_for_speech(text: &str) -> String {
+    let flat = text.replace('\n', " ");
+    let mut sentences = Vec::new();
+    let mut current = String::new();
+    for ch in flat.chars() {
+        current.push(ch);
+        if matches!(ch, '。' | '！' | '？' | '.' | '!' | '?') {
+            let piece = current.trim().to_string();
+            if !piece.is_empty() {
+                sentences.push(piece);
+            }
+            current.clear();
+            if sentences.len() >= 2 {
+                break;
+            }
+        }
+    }
+    if sentences.is_empty() {
+        flat.chars().take(80).collect()
+    } else {
+        sentences.join("")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spoken_line_keeps_only_the_key_point() {
+        let (reply, spoken) = split_spoken_reply(
+            "**先说结论**\n护盾是关着的。\n[[speak]]护盾现在是关闭的。",
+        );
+        assert_eq!(reply, "先说结论\n护盾是关着的。");
+        assert_eq!(spoken, "护盾现在是关闭的。");
+    }
+
+    #[test]
+    fn missing_spoken_line_falls_back_to_a_short_summary() {
+        let (reply, spoken) = split_spoken_reply("**结论**\n氢燃料还剩 62%。量子燃料充足。建议先补给。");
+        assert!(!reply.contains('*'));
+        assert!(spoken.contains("氢燃料还剩 62%"));
+        assert!(!spoken.contains("建议先补给"));
     }
 }

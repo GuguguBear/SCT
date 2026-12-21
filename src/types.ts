@@ -113,6 +113,8 @@ export type SettingsView = {
   auto_reconnect: boolean;
   overlay_fields: string[];
   quick_actions: string[];
+  favorites_hotkey: string;
+  favorites_menu_style: "wheel" | "dial" | "popup";
   threshold_alert_enabled: boolean;
   threshold_voice_enabled: boolean;
   alert_h2: number;
@@ -192,6 +194,7 @@ export type PendingAction = {
 
 export type ChatResult = {
   reply: string;
+  spoken: string;
   pending_action: PendingAction | null;
 };
 
@@ -262,6 +265,23 @@ export function shieldsQuiet(snapshot: Snapshot | null): boolean {
   const mode = fieldText(snapshot, "master_mode").toUpperCase();
   return mode === "NAV" || mode === "NAVIGATION" || quantumPrep(snapshot)
     || fieldText(snapshot, "pwr_shields").toUpperCase() === "OFF";
+}
+
+export const SHIELD_FACE_IDS = ["shield_front", "shield_back", "shield_left", "shield_right"] as const;
+
+export type ShieldLayout = "bubble" | "split" | "quad" | "partial" | "none";
+
+export function presentShieldFaces(snapshot: Snapshot | null, ids: readonly string[] = SHIELD_FACE_IDS): string[] {
+  return ids.filter((id) => fieldNumber(snapshot, id) != null);
+}
+
+export function shieldLayout(snapshot: Snapshot | null): ShieldLayout {
+  const faces = presentShieldFaces(snapshot);
+  if (!faces.length) return "none";
+  if (faces.length === 1 && faces[0] === "shield_front") return "bubble";
+  if (faces.length === 2 && faces[0] === "shield_front" && faces[1] === "shield_back") return "split";
+  if (faces.length === 4) return "quad";
+  return "partial";
 }
 
 export function weaponsAllReady(snapshot: Snapshot | null): boolean {

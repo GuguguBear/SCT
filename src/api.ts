@@ -18,6 +18,7 @@ export const api = {
   setOverlayVisible: (visible: boolean) => invoke<void>("set_overlay_visible", { visible }),
   unlockOverlay: () => invoke<SettingsView>("unlock_overlay"),
   lockOverlay: () => invoke<SettingsView>("lock_overlay"),
+  hideFavoritesMenu: () => invoke<void>("hide_favorites_menu"),
   startHudLayout: () => invoke<void>("start_hud_layout"),
   finishHudLayout: () => invoke<void>("finish_hud_layout"),
   listVoices: () => invoke<VoiceInfo[]>("list_voices"),

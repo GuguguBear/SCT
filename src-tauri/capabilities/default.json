@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Capability for SCT windows",
-  "windows": ["main", "overlay", "arrival", "threat", "board", "door", "diet"],
+  "windows": ["main", "overlay", "arrival", "threat", "board", "door", "diet", "wheel"],
   "permissions": [
     "core:default",
     "core:app:allow-version",
@@ -26,6 +26,9 @@
     "core:window:allow-is-maximized",
     "opener:default",
     "updater:default",
-    "process:default"
+    "process:default",
+    "global-shortcut:allow-register",
+    "global-shortcut:allow-unregister",
+    "global-shortcut:allow-is-registered"
   ]
 }

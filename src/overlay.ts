@@ -3,7 +3,7 @@ import { fitWindowTo } from "./fit-window";
 import { bindHudChrome } from "./hud-chrome";
 import { api, onOverlayConfig, onTelemetry } from "./api";
 import { fieldLabel, getLang, normalizeLang, setLang, statusLabel, t, valueLabel } from "./i18n";
-import { fieldRatio, fieldText, shieldsQuiet, type Snapshot } from "./types";
+import { fieldRatio, fieldText, presentShieldFaces, shieldLayout, shieldsQuiet, type Snapshot } from "./types";
 import { blockBrowserContextMenu } from "./context-menu";
 import { applyTheme, getTheme } from "./theme";
 
@@ -23,7 +23,17 @@ let fields = ["speed", "alt", "heading", "h2_fuel", "qt_fuel", "shields", "hull"
 let shellKey = "";
 
 function overlayKey() {
-  return `${getLang()}|${getTheme()}|${locked ? 1 : 0}|${fields.join(",")}|${live() ? 1 : 0}|${snapshot?.dead ? 1 : 0}`;
+  return `${getLang()}|${getTheme()}|${locked ? 1 : 0}|${fields.join(",")}|${live() ? 1 : 0}|${snapshot?.dead ? 1 : 0}|${visibleFaces().join(",")}|${shieldLayout(snapshot)}`;
+}
+
+function visibleFaces() {
+  const present = new Set(presentShieldFaces(snapshot));
+  return picked(FACES).filter((id) => present.has(id));
+}
+
+function faceLabel(id: string) {
+  if (id === "shield_front" && shieldLayout(snapshot) === "bubble") return t("field.shield_bubble");
+  return fieldLabel(id);
 }
 
 function live() {
@@ -101,7 +111,7 @@ function render() {
   const drag = locked ? "" : "data-tauri-drag-region";
   const primary = picked(PRIMARY);
   const bars = picked(BARS);
-  const faces = picked(FACES);
+  const faces = visibleFaces();
   const quantum = picked(QUANTUM);
   const chips = [...picked(CHIPS).filter((id) => id !== "master_mode"), ...leftover()];
   const mode = fields.includes("master_mode") && live() ? modeTone() : "";
@@ -119,7 +129,7 @@ function render() {
           ? `
         ${primary.length ? `<div class="flight">${primary.map((id) => primaryCell(id)).join("")}</div>` : ""}
         ${bars.length ? `<div class="bars">${bars.map((id) => barRow(id)).join("")}</div>` : ""}
-        ${faces.length ? `<div class="faces">${faces.map((id) => faceCell(id)).join("")}</div>` : ""}
+        ${faces.length ? `<div class="faces n${faces.length}">${faces.map((id) => faceCell(id)).join("")}</div>` : ""}
         ${quantum.length ? `<div class="quantum ${quantumIdle() ? "idle" : ""}">${quantum.map((id) => quantumCell(id)).join("")}</div>` : ""}
         ${chips.length ? `<div class="chips">${chips.map((id) => chip(id)).join("")}</div>` : ""}
       `
@@ -190,7 +200,7 @@ function faceCell(id: string) {
   const ratio = fieldRatio(snapshot, id);
   const width = Math.round((ratio ?? 0) * 100);
   return `<div class="face ${tone(id)}" data-field="${id}">
-    <div class="k">${fieldLabel(id)}</div>
+    <div class="k">${faceLabel(id)}</div>
     <div class="track"><i data-live="bar" style="width:${width}%"></i></div>
     <div class="v" data-live="value">${barText(id)}</div>
   </div>`;

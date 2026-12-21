@@ -5,12 +5,130 @@ use crate::AppState;
 use sc_telemetry_client::{stream, ConnectionStatus, GameTask, Passphrase};
 use sc_telemetry_mock::MockServer;
 use sc_telemetry_proto::v1::TriggerGameActionStatus;
-use std::time::Duration;
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex as StdMutex;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
 pub struct Session {
     pub task: GameTask,
     pub demo: bool,
+}
+
+struct PendingSpeech {
+    zh: String,
+    en: String,
+    tone: crate::voice_fx::SpeakTone,
+    settings: crate::settings::Settings,
+    token: u64,
+    priority: u8,
+    state_id: Option<String>,
+    state_value: Option<String>,
+    queued_at: Instant,
+}
+
+static SPEECH_QUEUE: StdMutex<VecDeque<PendingSpeech>> = StdMutex::new(VecDeque::new());
+static SPEECH_WORKER: AtomicBool = AtomicBool::new(false);
+
+fn queue_speech(
+    app: &AppHandle,
+    settings: &crate::settings::Settings,
+    zh: String,
+    en: String,
+    tone: crate::voice_fx::SpeakTone,
+    priority: u8,
+    state: Option<(String, String)>,
+) {
+    let prefetch_settings = settings.clone();
+    let prefetch_zh = zh.clone();
+    let prefetch_en = en.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::prefetch_bilingual(&prefetch_settings, &prefetch_zh, &prefetch_en, tone);
+    });
+    let mut queue = SPEECH_QUEUE.lock().unwrap_or_else(|err| err.into_inner());
+    if let Some((id, _)) = &state {
+        queue.retain(|item| item.state_id.as_deref() != Some(id.as_str()));
+        let state_count = queue.iter().filter(|item| item.state_id.is_some()).count();
+        if state_count >= 2 {
+            if let Some(index) = queue.iter().position(|item| item.state_id.is_some()) {
+                queue.remove(index);
+            }
+        }
+    }
+    queue.push_back(PendingSpeech {
+        zh,
+        en,
+        tone,
+        settings: settings.clone(),
+        token: crate::voice::token(),
+        priority,
+        state_id: state.as_ref().map(|item| item.0.clone()),
+        state_value: state.map(|item| item.1),
+        queued_at: Instant::now(),
+    });
+    drop(queue);
+    if SPEECH_WORKER
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_ok()
+    {
+        let handle = app.clone();
+        tauri::async_runtime::spawn_blocking(move || speech_worker(handle));
+    }
+}
+
+fn speech_worker(app: AppHandle) {
+    loop {
+        let next = {
+            let mut queue = SPEECH_QUEUE.lock().unwrap_or_else(|err| err.into_inner());
+            if queue.is_empty() {
+                SPEECH_WORKER.store(false, Ordering::SeqCst);
+                drop(queue);
+                let still_waiting = !SPEECH_QUEUE
+                    .lock()
+                    .unwrap_or_else(|err| err.into_inner())
+                    .is_empty();
+                if still_waiting
+                    && SPEECH_WORKER
+                        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+                        .is_ok()
+                {
+                    continue;
+                }
+                return;
+            }
+            let index = queue
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, item)| (item.priority, item.queued_at))
+                .map(|(index, _)| index)
+                .unwrap_or(0);
+            queue.remove(index)
+        };
+        let Some(item) = next else {
+            continue;
+        };
+        if crate::voice::token() != item.token {
+            continue;
+        }
+        if let (Some(id), Some(value)) = (&item.state_id, &item.state_value) {
+            if item.queued_at.elapsed() > Duration::from_secs(4) {
+                continue;
+            }
+            let snapshot = tauri::async_runtime::block_on(async {
+                app.state::<AppState>().snapshot.lock().await.clone()
+            });
+            let current = snapshot
+                .by_id
+                .get(id)
+                .map(|reading| reading.text.clone())
+                .unwrap_or_default();
+            if current != *value {
+                continue;
+            }
+        }
+        let _ = crate::speak_bilingual_token(&item.settings, &item.zh, &item.en, item.tone, item.token);
+    }
 }
 
 pub async fn connect_game(app: AppHandle, endpoint: String, passphrase: String) -> Result<(), String> {
@@ -212,20 +330,22 @@ async fn pump(app: AppHandle, receivers: stream::Receivers) {
             if let Some(alert) = arrived {
                 let show_popup = settings.arrival_alert_enabled && settings.arrival_kind_enabled(&alert.kind);
                 let speak = settings.voice_enabled && settings.callout_on(&format!("arrival.{}", alert.kind));
-                if show_popup {
-                    let _ = crate::show_arrival(&app, alert.clone(), false).await;
-                }
                 if speak && state.session.lock().await.is_some() {
-                    let speak_settings = settings.clone();
-                    let speech_token = crate::voice::token();
+                    queue_speech(
+                        &app,
+                        &settings,
+                        alert.voice_zh.clone(),
+                        alert.voice_en.clone(),
+                        crate::voice_fx::SpeakTone::Calm,
+                        1,
+                        None,
+                    );
+                }
+                if show_popup {
+                    let popup_app = app.clone();
+                    let popup_alert = alert.clone();
                     tauri::async_runtime::spawn(async move {
-                        let _ = crate::speak_bilingual_token(
-                            &speak_settings,
-                            &alert.voice_zh,
-                            &alert.voice_en,
-                            crate::voice_fx::SpeakTone::Calm,
-                            speech_token,
-                        );
+                        let _ = crate::show_arrival(&popup_app, popup_alert, false).await;
                     });
                 }
             }
@@ -253,7 +373,7 @@ async fn pump(app: AppHandle, receivers: stream::Receivers) {
             }
         }
 
-        let (_threat_edges, mut state_lines, active_threats, door_alerts, threat_voice) = {
+        let (_threat_edges, state_lines, active_threats, door_alerts, threat_voice) = {
             let mut watch = state.watch.lock();
             let threat_edges = watch.observe_threats(&snapshot);
             let state_lines = watch.observe_states(&snapshot, |id| {
@@ -264,10 +384,6 @@ async fn pump(app: AppHandle, receivers: stream::Receivers) {
             let active_threats = watch.visible_threats(&snapshot);
             (threat_edges, state_lines, active_threats, door_alerts, threat_voice)
         };
-        if state_lines.len() > 2 {
-            state_lines.truncate(2);
-        }
-
         if settings.door_alert_enabled && !door_alerts.is_empty() {
             let _ = crate::show_door(&app, door_alerts).await;
         }
@@ -289,17 +405,17 @@ async fn pump(app: AppHandle, receivers: stream::Receivers) {
             && crate::voice::token() == speech_token
         {
             let speak_settings = settings.clone();
-            tauri::async_runtime::spawn_blocking(move || {
-                for alert in threat_voice {
-                    let _ = crate::speak_bilingual_token(
-                        &speak_settings,
-                        &alert.voice_zh,
-                        &alert.voice_en,
-                        crate::voice_fx::SpeakTone::Urgent,
-                        speech_token,
-                    );
-                }
-            });
+            for alert in threat_voice {
+                queue_speech(
+                    &app,
+                    &speak_settings,
+                    alert.voice_zh,
+                    alert.voice_en,
+                    crate::voice_fx::SpeakTone::Urgent,
+                    0,
+                    None,
+                );
+            }
         }
 
         state.flight.lock().observe(&snapshot);
@@ -373,18 +489,17 @@ async fn pump(app: AppHandle, receivers: stream::Receivers) {
             && state.session.lock().await.is_some()
             && crate::voice::token() == speech_token
         {
-            let speak_settings = settings.clone();
-            tauri::async_runtime::spawn_blocking(move || {
-                for (zh, en) in state_lines {
-                    let _ = crate::speak_bilingual_token(
-                        &speak_settings,
-                        &zh,
-                        &en,
-                        crate::voice_fx::SpeakTone::Confirm,
-                        speech_token,
-                    );
-                }
-            });
+            for line in state_lines {
+                queue_speech(
+                    &app,
+                    &settings,
+                    line.zh,
+                    line.en,
+                    crate::voice_fx::SpeakTone::Confirm,
+                    2,
+                    Some((line.id, line.value)),
+                );
+            }
         }
 
         if matches!(*receivers.status.borrow(), ConnectionStatus::Unauthenticated) {

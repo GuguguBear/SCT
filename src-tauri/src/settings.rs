@@ -90,6 +90,10 @@ pub struct Settings {
     pub overlay_fields: Vec<String>,
     #[serde(default)]
     pub quick_actions: Vec<String>,
+    #[serde(default = "default_favorites_hotkey")]
+    pub favorites_hotkey: String,
+    #[serde(default = "default_favorites_menu_style")]
+    pub favorites_menu_style: String,
     #[serde(default = "default_true")]
     pub threshold_alert_enabled: bool,
     #[serde(default = "default_true")]
@@ -196,6 +200,8 @@ impl Default for Settings {
             auto_reconnect: true,
             overlay_fields: default_overlay_fields(),
             quick_actions: Vec::new(),
+            favorites_hotkey: default_favorites_hotkey(),
+            favorites_menu_style: default_favorites_menu_style(),
             threshold_alert_enabled: true,
             threshold_voice_enabled: true,
             alert_h2: 0.25,
@@ -304,6 +310,8 @@ impl Settings {
             auto_reconnect: self.auto_reconnect,
             overlay_fields: normalize_overlay_fields(&self.overlay_fields),
             quick_actions: self.quick_actions.clone(),
+            favorites_hotkey: normalize_favorites_hotkey(&self.favorites_hotkey),
+            favorites_menu_style: normalize_favorites_menu_style(&self.favorites_menu_style),
             threshold_alert_enabled: self.threshold_alert_enabled,
             threshold_voice_enabled: self.threshold_voice_enabled,
             alert_h2: self.alert_h2,
@@ -384,6 +392,8 @@ pub struct SettingsView {
     pub auto_reconnect: bool,
     pub overlay_fields: Vec<String>,
     pub quick_actions: Vec<String>,
+    pub favorites_hotkey: String,
+    pub favorites_menu_style: String,
     pub threshold_alert_enabled: bool,
     pub threshold_voice_enabled: bool,
     pub alert_h2: f32,
@@ -461,6 +471,8 @@ pub struct SettingsPatch {
     pub auto_reconnect: Option<bool>,
     pub overlay_fields: Option<Vec<String>>,
     pub quick_actions: Option<Vec<String>>,
+    pub favorites_hotkey: Option<String>,
+    pub favorites_menu_style: Option<String>,
     pub threshold_alert_enabled: Option<bool>,
     pub threshold_voice_enabled: Option<bool>,
     pub alert_h2: Option<f32>,
@@ -686,7 +698,13 @@ pub fn apply_patch(settings: &mut Settings, patch: SettingsPatch) {
         settings.overlay_fields = normalize_overlay_fields(&v);
     }
     if let Some(v) = patch.quick_actions {
-        settings.quick_actions = v.into_iter().filter(|item| !item.trim().is_empty()).take(12).collect();
+        settings.quick_actions = v.into_iter().filter(|item| !item.trim().is_empty()).take(16).collect();
+    }
+    if let Some(v) = patch.favorites_hotkey {
+        settings.favorites_hotkey = normalize_favorites_hotkey(&v);
+    }
+    if let Some(v) = patch.favorites_menu_style {
+        settings.favorites_menu_style = normalize_favorites_menu_style(&v);
     }
     if let Some(v) = patch.threshold_alert_enabled {
         settings.threshold_alert_enabled = v;
@@ -782,9 +800,11 @@ pub fn resolve_voice_defaults(settings: &mut Settings) {
     }
     settings.sync_callout_items();
     settings.overlay_fields = normalize_overlay_fields(&settings.overlay_fields);
-    if settings.quick_actions.len() > 12 {
-        settings.quick_actions.truncate(12);
+    if settings.quick_actions.len() > 16 {
+        settings.quick_actions.truncate(16);
     }
+    settings.favorites_hotkey = normalize_favorites_hotkey(&settings.favorites_hotkey);
+    settings.favorites_menu_style = normalize_favorites_menu_style(&settings.favorites_menu_style);
 }
 
 fn is_legacy_default_voice(id: &str) -> bool {
@@ -1024,6 +1044,31 @@ fn normalize_state_voice_items(items: &[String]) -> Vec<String> {
         }
     }
     out
+}
+
+fn default_favorites_hotkey() -> String {
+    "Alt+Q".into()
+}
+
+fn default_favorites_menu_style() -> String {
+    "wheel".into()
+}
+
+pub fn normalize_favorites_hotkey(value: &str) -> String {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        default_favorites_hotkey()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+pub fn normalize_favorites_menu_style(value: &str) -> String {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "dial" => "dial".into(),
+        "popup" => "popup".into(),
+        _ => "wheel".into(),
+    }
 }
 
 fn default_overlay_fields() -> Vec<String> {

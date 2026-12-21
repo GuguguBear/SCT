@@ -54,6 +54,7 @@ static SPEAK_LOCK: Mutex<()> = Mutex::new(());
 static CATALOG: CatalogMutex<Option<Vec<CatalogVoice>>> = CatalogMutex::new(None);
 static SPEAK_TOKEN: AtomicU64 = AtomicU64::new(1);
 static ACTIVE_SINK: Mutex<Option<Arc<rodio::Sink>>> = Mutex::new(None);
+static RENDER_CACHE: Mutex<Vec<(String, Vec<f32>, u32)>> = Mutex::new(Vec::new());
 
 pub fn token() -> u64 {
     SPEAK_TOKEN.load(Ordering::SeqCst)
@@ -129,15 +130,55 @@ pub fn speak_token(
     if text.trim().is_empty() || cancelled(token) {
         return Ok(());
     }
+    let (samples, sample_rate) = cached_render(text, voice_id, tune, tone, false)?;
+    if cancelled(token) {
+        return Ok(());
+    }
     let _guard = SPEAK_LOCK.lock().map_err(|e| e.to_string())?;
     if cancelled(token) {
         return Ok(());
     }
-    let (samples, sample_rate) = render(text, voice_id, tune, tone)?;
-    if cancelled(token) {
-        return Ok(());
-    }
     play_samples(samples, sample_rate, tune.volume, token)
+}
+
+pub fn prefetch(text: &str, voice_id: &str, tune: &VoiceTune, tone: SpeakTone) {
+    if text.trim().is_empty() {
+        return;
+    }
+    let _ = cached_render(text, voice_id, tune, tone, true);
+}
+
+fn cache_key(text: &str, voice_id: &str, tune: &VoiceTune, tone: SpeakTone) -> String {
+    format!(
+        "{voice_id}|{}|{}|{}|{}|{:?}|{text}",
+        tune.rate, tune.pitch, tune.style, tune.blend_voice, tone
+    )
+}
+
+fn cached_render(
+    text: &str,
+    voice_id: &str,
+    tune: &VoiceTune,
+    tone: SpeakTone,
+    store: bool,
+) -> Result<(Vec<f32>, u32), String> {
+    let key = cache_key(text, voice_id, tune, tone);
+    if let Ok(mut cache) = RENDER_CACHE.lock() {
+        if let Some(index) = cache.iter().position(|item| item.0 == key) {
+            let (_, samples, sample_rate) = cache.remove(index);
+            return Ok((samples, sample_rate));
+        }
+    }
+    let rendered = render(text, voice_id, tune, tone)?;
+    if store {
+        if let Ok(mut cache) = RENDER_CACHE.lock() {
+            cache.push((key, rendered.0.clone(), rendered.1));
+            if cache.len() > 12 {
+                cache.remove(0);
+            }
+        }
+    }
+    Ok(rendered)
 }
 
 fn list_onecore() -> Vec<VoiceInfo> {

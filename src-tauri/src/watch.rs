@@ -2,6 +2,14 @@ use crate::snapshot::Snapshot;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+#[derive(Clone, Debug)]
+pub struct StateSpeech {
+    pub id: String,
+    pub value: String,
+    pub zh: String,
+    pub en: String,
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct ThreatAlert {
     pub id: String,
@@ -94,7 +102,7 @@ impl WatchState {
         alerts
     }
 
-    pub fn observe_states(&mut self, snapshot: &Snapshot, speak: impl Fn(&str) -> bool) -> Vec<(String, String)> {
+    pub fn observe_states(&mut self, snapshot: &Snapshot, speak: impl Fn(&str) -> bool) -> Vec<StateSpeech> {
         let mut spoken = Vec::new();
         if !self.primed {
             self.capture(snapshot);
@@ -114,14 +122,25 @@ impl WatchState {
             if spec.id == "master_mode" || spec.id == "master_spooled" {
                 if let Some(line) = self.master_mode_line(snapshot, spec.id, &now, &speak) {
                     if !master_announced {
-                        spoken.push(line);
+                        spoken.push(StateSpeech {
+                            id: "master_mode".into(),
+                            value: field_text(snapshot, "master_mode"),
+                            zh: line.0,
+                            en: line.1,
+                        });
                         master_announced = true;
                     }
                 }
                 continue;
             }
             if speak(spec.id) {
-                spoken.push(phrase(spec, &now));
+                let (zh, en) = phrase(spec, &now);
+                spoken.push(StateSpeech {
+                    id: spec.id.into(),
+                    value: now,
+                    zh,
+                    en,
+                });
             }
         }
         self.capture(snapshot);
@@ -240,6 +259,27 @@ fn shield_alert_id(id: &str) -> bool {
         id,
         "shields" | "shield_front" | "shield_back" | "shield_left" | "shield_right" | "ann_shld"
     )
+}
+
+const SHIELD_FACES: [&str; 4] = ["shield_front", "shield_back", "shield_left", "shield_right"];
+
+fn present_shield_faces(snapshot: &Snapshot) -> Vec<&'static str> {
+    SHIELD_FACES
+        .into_iter()
+        .filter(|id| snapshot.by_id.get(*id).and_then(|item| item.number).is_some())
+        .collect()
+}
+
+fn bubble_shield(snapshot: &Snapshot) -> bool {
+    present_shield_faces(snapshot) == ["shield_front"]
+}
+
+fn overall_shields_present(snapshot: &Snapshot) -> bool {
+    snapshot
+        .by_id
+        .get("shields")
+        .and_then(|item| item.number)
+        .is_some()
 }
 
 fn power_off(snapshot: &Snapshot, id: &str) -> bool {
@@ -407,15 +447,19 @@ fn current_threats(snapshot: &Snapshot) -> BTreeMap<String, String> {
             0.50,
         ),
     );
-    for id in ["shield_front", "shield_back", "shield_left", "shield_right"] {
-        map.insert(
-            id.into(),
+    let faces = present_shield_faces(snapshot);
+    let hide_bubble_face = bubble_shield(snapshot) && overall_shields_present(snapshot);
+    for id in SHIELD_FACES {
+        let level = if hide_bubble_face || !faces.contains(&id) {
+            "off".into()
+        } else {
             ratio_level(
                 snapshot.by_id.get(id).and_then(|item| item.number),
                 0.25,
                 0.50,
-            ),
-        );
+            )
+        };
+        map.insert(id.into(), level);
     }
     map.insert(
         "hull".into(),
@@ -486,11 +530,15 @@ fn threat_alert(id: &str, level: &str, snapshot: &Snapshot) -> Option<ThreatAler
         "shields" => ("护盾偏低", "SHIELDS LOW", "护盾强度进入警戒"),
         "hull" => ("船体受损", "HULL DAMAGE", "船体完整度进入警戒"),
         "shield_front" | "shield_back" | "shield_left" | "shield_right" => {
-            let (title_zh, title_en) = match id {
-                "shield_front" => ("前护盾偏低", "FRONT SHIELD LOW"),
-                "shield_back" => ("后护盾偏低", "BACK SHIELD LOW"),
-                "shield_left" => ("左护盾偏低", "LEFT SHIELD LOW"),
-                _ => ("右护盾偏低", "RIGHT SHIELD LOW"),
+            let (title_zh, title_en) = if id == "shield_front" && bubble_shield(snapshot) {
+                ("护盾偏低", "SHIELDS LOW")
+            } else {
+                match id {
+                    "shield_front" => ("前护盾偏低", "FRONT SHIELD LOW"),
+                    "shield_back" => ("后护盾偏低", "BACK SHIELD LOW"),
+                    "shield_left" => ("左护盾偏低", "LEFT SHIELD LOW"),
+                    _ => ("右护盾偏低", "RIGHT SHIELD LOW"),
+                }
             };
             let pct = face_percent(snapshot, id);
             return Some(ThreatAlert {
@@ -695,6 +743,47 @@ mod tests {
     }
 
     #[test]
+    fn bubble_shield_uses_overall_alert_instead_of_front_face() {
+        let mut snapshot = with_face("shield_front", 0.32);
+        snapshot.by_id.insert(
+            "shields".into(),
+            FieldReading {
+                id: "shields".into(),
+                label: "SHLD".into(),
+                long_label: "Shields".into(),
+                text: "0.32".into(),
+                number: Some(0.32),
+                max: None,
+                group: "vehicle".into(),
+            },
+        );
+        let alerts = active_threats(&snapshot);
+        assert!(alerts.iter().any(|item| item.id == "shields"));
+        assert!(alerts.iter().all(|item| item.id != "shield_front"));
+    }
+
+    #[test]
+    fn split_shield_alerts_only_front_and_back() {
+        let mut snapshot = with_face("shield_front", 0.2);
+        snapshot.by_id.insert(
+            "shield_back".into(),
+            FieldReading {
+                id: "shield_back".into(),
+                label: "shield_back".into(),
+                long_label: "shield_back".into(),
+                text: "0.9".into(),
+                number: Some(0.9),
+                max: None,
+                group: "vehicle".into(),
+            },
+        );
+        let alerts = active_threats(&snapshot);
+        let alert = alerts.iter().find(|item| item.id == "shield_front").expect("front alert");
+        assert_eq!(alert.title_zh, "前护盾偏低");
+        assert!(alerts.iter().all(|item| item.id != "shield_left" && item.id != "shield_right"));
+    }
+
+    #[test]
     fn radar_lock_uses_lock_wording() {
         let mut snapshot = Snapshot::default();
         snapshot.by_id.insert(
@@ -896,15 +985,18 @@ mod tests {
         assert!(watch.observe_states(&snapshot, |_| true).is_empty());
         snapshot = master_snapshot("NAVIGATION", "READY");
         let spoken = watch.observe_states(&snapshot, |_| true);
-        assert_eq!(spoken, vec![("NAV 巡航模式就绪".into(), "NAV cruise mode ready".into())]);
+        assert_eq!(spoken[0].zh, "NAV 巡航模式就绪");
+        assert_eq!(spoken[0].en, "NAV cruise mode ready");
         snapshot = master_snapshot("SCM", "SPOOLING");
         assert!(watch.observe_states(&snapshot, |_| true).is_empty());
         snapshot = master_snapshot("SCM", "READY");
         let spoken = watch.observe_states(&snapshot, |_| true);
-        assert_eq!(spoken, vec![("SCM 战斗模式就绪".into(), "SCM combat mode ready".into())]);
+        assert_eq!(spoken[0].zh, "SCM 战斗模式就绪");
+        assert_eq!(spoken[0].en, "SCM combat mode ready");
         snapshot = master_snapshot("STEALTH", "READY");
         let spoken = watch.observe_states(&snapshot, |_| true);
-        assert_eq!(spoken, vec![("STEALTH 隐身模式就绪".into(), "STEALTH stealth mode ready".into())]);
+        assert_eq!(spoken[0].zh, "STEALTH 隐身模式就绪");
+        assert_eq!(spoken[0].en, "STEALTH stealth mode ready");
     }
 
     #[test]
@@ -914,7 +1006,8 @@ mod tests {
         assert!(watch.observe_states(&snapshot, |_| true).is_empty());
         snapshot = master_snapshot("SMP", "READY");
         let spoken = watch.observe_states(&snapshot, |_| true);
-        assert_eq!(spoken, vec![("飞行主模式已就绪".into(), "Flight master mode ready".into())]);
+        assert_eq!(spoken[0].zh, "飞行主模式已就绪");
+        assert_eq!(spoken[0].en, "Flight master mode ready");
     }
 
     fn door_snapshot(text: &str) -> Snapshot {

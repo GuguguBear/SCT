@@ -147,6 +147,9 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
   border: 1px solid var(--line, #1b3644);
   background: var(--hud-cell, rgba(8, 16, 22, 0.7));
 }
+.faces.n1 { grid-template-columns: minmax(0, 1fr); }
+.faces.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.faces.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .face { min-width: 0; }
 .face .track { margin: 4px 0; height: 6px; }
 .face .v { text-align: left; }

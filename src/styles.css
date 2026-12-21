@@ -33,6 +33,7 @@
 html, body, #app {
   margin: 0;
   height: 100%;
+  max-width: 100%;
   background: var(--bg);
   color: var(--text);
   overflow: hidden;
@@ -58,6 +59,8 @@ input[type="range"] {
   display: grid;
   grid-template-rows: 42px 38px minmax(0, 1fr) 24px;
   height: 100%;
+  max-width: 100%;
+  overflow: hidden;
   border: 1px solid #163240;
   background:
     linear-gradient(180deg, rgba(63, 212, 239, 0.05), transparent 90px),
@@ -68,8 +71,10 @@ input[type="range"] {
 
 .titlebar {
   display: grid;
-  grid-template-columns: auto 1fr auto auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
   align-items: stretch;
+  min-width: 0;
+  overflow: hidden;
   border-bottom: 1px solid var(--line);
   background: var(--titlebar);
   user-select: none;
@@ -206,8 +211,10 @@ input[type="range"] {
 }
 
 .main {
+  min-width: 0;
   min-height: 0;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   padding: 10px;
   display: flex;
   flex-direction: column;
@@ -657,25 +664,72 @@ input[type="range"]:focus::-webkit-slider-thumb { box-shadow: 0 0 0 2px rgba(63,
 .btn.danger { background: linear-gradient(180deg, #5a222a, #3a151b); border-color: #8d3844; color: #ffd5d9; }
 .btn:disabled { opacity: 0.45; cursor: default; }
 
-.actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; }
+.actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr));
+  gap: 6px;
+  min-width: 0;
+}
 .action-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 4px;
   min-width: 0;
 }
+.panel-b > .muted + .actions,
+.favorites-drop + .muted,
+.favorites-drop { margin-top: 8px; }
+.favorites-drop {
+  min-height: 72px;
+  padding: 8px;
+  border: 1px dashed var(--line-strong);
+  background: rgba(8, 16, 22, 0.45);
+}
+.favorites-drop.over { border-color: var(--accent); background: rgba(63, 212, 239, 0.08); }
+.action-card.pinned .action-key { border-color: var(--line-strong); }
+.action-card.dragging { opacity: 0.45; }
 .action-card .pin {
-  min-width: 72px;
-  padding-left: 8px;
-  padding-right: 8px;
+  min-width: 36px;
+  min-height: 48px;
+  padding: 0 8px;
+  align-self: stretch;
+}
+.action-card .pin.on {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 .action-key {
   text-align: left;
-  min-height: 54px;
+  min-height: 48px;
+  min-width: 0;
   background: #0c161d;
 }
-.action-key .name { display: block; color: var(--text); }
-.action-key .code { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
+.action-key .name {
+  display: block;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.action-key .hold {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.action-tip {
+  position: fixed;
+  z-index: 40;
+  max-width: min(320px, calc(100vw - 24px));
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.45;
+  pointer-events: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
 
 .chat {
   display: grid;

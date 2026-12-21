@@ -69,27 +69,23 @@ async fn save_settings(
     patch: SettingsPatch,
 ) -> Result<SettingsView, String> {
     let mut settings = state.settings.lock().await;
-    let overlay_was_unlocked = !settings.overlay_locked;
+    let geometry_edited = patch.overlay_x.is_some()
+        || patch.overlay_y.is_some()
+        || patch.overlay_width.is_some()
+        || patch.overlay_height.is_some();
     apply_patch(&mut settings, patch);
     resolve_voice_defaults(&mut settings);
     // Dragging updates the window first. The settings form can still hold the
-    // old coordinates, so an unlocked overlay, or a lock that just happened,
-    // must keep the live window position instead of snapping back.
-    if overlay_was_unlocked {
-        if let Some(window) = app.get_webview_window("overlay") {
-            if let Ok((x, y, width, height)) = read_overlay_geometry(&window) {
-                settings.overlay_x = x;
-                settings.overlay_y = y;
-                settings.overlay_width = width;
-                settings.overlay_height = height;
-            }
-        }
+    // old coordinates, so ordinary saves must keep the live window position.
+    if !geometry_edited {
+        capture_overlay_geometry(&app, &mut settings);
     }
     save(&settings)?;
     let view = settings.redacted();
     drop(settings);
     lan::sync_server(app.clone()).await;
     apply_overlay(&app).await?;
+    sync_favorites_hotkey(&app).await;
     emit_hud_style(&app).await;
     let snapshot = app.state::<AppState>().snapshot.lock().await.clone();
     let visible = view.threat_alert_enabled && !watch::active_threats(&snapshot).is_empty();
@@ -423,11 +419,96 @@ struct OverlayConfig {
 }
 
 fn close_aux_windows(app: &AppHandle) {
-    for label in ["overlay", "arrival", "threat", "board", "door", "diet"] {
+    for label in ["overlay", "arrival", "threat", "board", "door", "diet", "wheel"] {
         if let Some(window) = app.get_webview_window(label) {
             let _ = window.destroy();
         }
     }
+}
+
+fn create_wheel(app: &AppHandle) -> Result<(), String> {
+    if app.get_webview_window("wheel").is_some() {
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(app, "wheel", WebviewUrl::App("wheel.html".into()))
+        .title("SCT Favorites")
+        .inner_size(560.0, 560.0)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .resizable(false)
+        .visible(false)
+        .focused(true)
+        .background_color(tauri::window::Color(0, 0, 0, 0))
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+async fn hide_favorites_menu_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("wheel") {
+        let _ = window.hide();
+    }
+}
+
+async fn toggle_favorites_menu(app: &AppHandle) -> Result<(), String> {
+    create_wheel(app)?;
+    let Some(window) = app.get_webview_window("wheel") else {
+        return Err("err.window".into());
+    };
+    if window.is_visible().unwrap_or(false) {
+        let _ = window.hide();
+        return Ok(());
+    }
+    let settings = app.state::<AppState>().settings.lock().await.clone();
+    let (width, height) = if settings.favorites_menu_style == "popup" {
+        (600.0, 420.0)
+    } else {
+        (560.0, 560.0)
+    };
+    let _ = window.set_size(Size::Logical(LogicalSize::new(width, height)));
+    if let Ok(Some(monitor)) = window.current_monitor() {
+        let scale = monitor.scale_factor();
+        let size = monitor.size();
+        let x = (size.width as f64 / scale - width) / 2.0;
+        let y = (size.height as f64 / scale - height) / 2.0;
+        let _ = window.set_position(tauri::Position::Logical(LogicalPosition::new(x.max(12.0), y.max(12.0))));
+    }
+    window.set_ignore_cursor_events(false).map_err(|e| e.to_string())?;
+    window.show().map_err(|e| e.to_string())?;
+    let _ = window.set_focus();
+    Ok(())
+}
+
+fn shortcut_from_setting(value: &str) -> String {
+    value.replace(' ', "")
+}
+
+async fn sync_favorites_hotkey(app: &AppHandle) {
+    #[cfg(desktop)]
+    {
+        use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+        let hotkey = app.state::<AppState>().settings.lock().await.favorites_hotkey.clone();
+        let _ = app.global_shortcut().unregister_all();
+        let shortcut = shortcut_from_setting(&hotkey);
+        let handle = app.clone();
+        let _ = app.global_shortcut().on_shortcut(shortcut.as_str(), move |_app, _shortcut, event| {
+            if event.state == ShortcutState::Pressed {
+                let app = handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = toggle_favorites_menu(&app).await;
+                });
+            }
+        });
+    }
+}
+
+#[tauri::command]
+async fn hide_favorites_menu(app: AppHandle) -> Result<(), String> {
+    hide_favorites_menu_window(&app).await;
+    Ok(())
 }
 
 fn create_overlay(app: &AppHandle) -> Result<(), String> {
@@ -460,11 +541,24 @@ fn read_overlay_geometry(window: &WebviewWindow) -> Result<(i32, i32, u32, u32),
     ))
 }
 
+fn capture_overlay_geometry(app: &AppHandle, settings: &mut Settings) {
+    let Some(window) = app.get_webview_window("overlay") else {
+        return;
+    };
+    if let Ok((x, y, width, height)) = read_overlay_geometry(&window) {
+        settings.overlay_x = x;
+        settings.overlay_y = y;
+        settings.overlay_width = width;
+        settings.overlay_height = height;
+    }
+}
+
 #[tauri::command]
 async fn unlock_overlay(app: AppHandle) -> Result<SettingsView, String> {
     {
         let state = app.state::<AppState>();
         let mut settings = state.settings.lock().await;
+        capture_overlay_geometry(&app, &mut settings);
         settings.overlay_enabled = true;
         settings.overlay_locked = false;
         settings.overlay_click_through = false;
@@ -476,20 +570,10 @@ async fn unlock_overlay(app: AppHandle) -> Result<SettingsView, String> {
 
 #[tauri::command]
 async fn lock_overlay(app: AppHandle) -> Result<SettingsView, String> {
-    if let Some(window) = app.get_webview_window("overlay") {
-        let (x, y, width, height) = read_overlay_geometry(&window)?;
+    {
         let state = app.state::<AppState>();
         let mut settings = state.settings.lock().await;
-        settings.overlay_x = x;
-        settings.overlay_y = y;
-        settings.overlay_width = width;
-        settings.overlay_height = height;
-        settings.overlay_locked = true;
-        settings.overlay_click_through = true;
-        save(&settings)?;
-    } else {
-        let state = app.state::<AppState>();
-        let mut settings = state.settings.lock().await;
+        capture_overlay_geometry(&app, &mut settings);
         settings.overlay_locked = true;
         settings.overlay_click_through = true;
         save(&settings)?;
@@ -1079,6 +1163,19 @@ pub fn speak_bilingual_token(
     Ok(())
 }
 
+pub fn prefetch_bilingual(settings: &Settings, zh: &str, en: &str, tone: voice_fx::SpeakTone) {
+    if !settings.voice_enabled {
+        return;
+    }
+    let mode = settings.spoken_mode();
+    if mode != "en" && !zh.trim().is_empty() {
+        voice::prefetch(zh, &settings.arrival_voice_zh, &settings.voice_tune("zh"), tone);
+    }
+    if mode != "zh" && !en.trim().is_empty() {
+        voice::prefetch(en, &settings.arrival_voice_en, &settings.voice_tune("en"), tone);
+    }
+}
+
 #[tauri::command]
 async fn list_voices() -> Vec<VoiceInfo> {
     voice::list_voices().await
@@ -1087,6 +1184,7 @@ async fn list_voices() -> Vec<VoiceInfo> {
 #[tauri::command]
 async fn speak_text(state: tauri::State<'_, AppState>, text: String) -> Result<(), String> {
     let settings = state.settings.lock().await.clone();
+    let text = text.replace("**", "").replace("__", "").replace('`', "");
     let lang = if text.chars().any(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch)) {
         "zh"
     } else {
@@ -1164,7 +1262,15 @@ pub fn run() {
             #[cfg(desktop)]
             app.handle()
                 .plugin(tauri_plugin_updater::Builder::new().build())?;
+            #[cfg(desktop)]
+            app.handle()
+                .plugin(tauri_plugin_global_shortcut::Builder::new().build())?;
             create_overlay(app.handle())?;
+            create_wheel(app.handle())?;
+            let hotkey_handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                sync_favorites_hotkey(&hotkey_handle).await;
+            });
             let overlay_handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 restore_overlay_geometry(&overlay_handle).await;
@@ -1242,6 +1348,7 @@ pub fn run() {
             set_overlay_visible,
             unlock_overlay,
             lock_overlay,
+            hide_favorites_menu,
             start_hud_layout,
             finish_hud_layout,
             hud_layout_state,

@@ -11,6 +11,8 @@ import {
   fieldRatio,
   fieldText,
   quantumPrep,
+  presentShieldFaces,
+  shieldLayout,
   shieldsQuiet,
   weaponsAllReady,
   type PendingAction,
@@ -25,6 +27,7 @@ import {
 } from "./types";
 import { onDiet, onThreshold } from "./api";
 import { CALLOUTS, DEFAULT_CALLOUT_ITEMS, calloutLine, type CalloutGroup } from "./callouts";
+import { actionHint } from "./action-hints";
 
 type Page = "dash" | "actions" | "ai" | "tablet" | "settings";
 type SettingsTab = "link" | "overlay" | "alerts" | "callouts" | "voice" | "ai" | "update" | "about";
@@ -82,6 +85,7 @@ let modelRefreshTimer = 0;
 let settingsSaveTimer = 0;
 let settingsSaveStatus = "";
 let overlayLockBusy = false;
+let overlayGeometryDirty = false;
 let maximized = false;
 let pointerHeld = false;
 let renderPending = false;
@@ -233,9 +237,16 @@ function gauge(id: string) {
   }</div>`;
 }
 
-function kv(id: string) {
+function kv(id: string, label = zh(id)) {
   const tone = dietTone(id);
-  return `<div class="kv ${tone}" data-kv="${id}"><span class="k">${zh(id)}</span><span class="v">${valueLabel(fieldText(snapshot, id))}</span></div>`;
+  return `<div class="kv ${tone}" data-kv="${id}"><span class="k">${label}</span><span class="v">${valueLabel(fieldText(snapshot, id))}</span></div>`;
+}
+
+function shieldFaceRows() {
+  const layout = shieldLayout(snapshot);
+  return presentShieldFaces(snapshot)
+    .map((id) => kv(id, layout === "bubble" && id === "shield_front" ? t("field.shield_bubble") : zh(id)))
+    .join("");
 }
 
 function lampClass(id: string, text: string) {
@@ -275,6 +286,8 @@ function currentShellKey() {
     maximized ? "1" : "0",
     gauges,
     actions,
+    presentShieldFaces(snapshot).join(","),
+    shieldLayout(snapshot),
   ].join("|");
 }
 
@@ -380,6 +393,7 @@ function overlayFieldPicker(selected: string[]) {
         <div class="overlay-chip-grid ${group.id === "faces" ? "faces" : group.id === "quantum" ? "quantum" : ""}">
           ${group.fields.map((id) => `<label class="overlay-chip"><input type="checkbox" data-overlay-field="${id}" ${chosen.has(id) ? "checked" : ""} /><span>${fieldLabel(id)}</span></label>`).join("")}
         </div>
+        ${group.id === "faces" ? `<p class="muted">${t("overlay.facesHelp")}</p>` : ""}
       </section>`;
     }).join("")}
   </div>`;
@@ -496,7 +510,7 @@ function dashPage() {
     </div>
     <div class="sys">
       ${panel(t("panel.nav"), `${kv("master_mode")}${kv("qt_state")}${kv("qt_dest")}${kv("qt_eta")}${kv("qt_dist")}${kv("radar_alt")}${kv("gear")}${kv("vtol")}${kv("g_current")}${kv("boost_reserves")}`)}
-      ${panel(t("panel.ship"), `${kv("lights")}${kv("doors_open")}${kv("doors_lock")}${kv("pwr_engines")}${kv("pwr_shields")}${kv("pwr_weapons")}${kv("shield_front")}${kv("shield_back")}${kv("shield_left")}${kv("shield_right")}${kv("wpn_ready_count")}${kv("wpn_decoys")}`)}
+      ${panel(t("panel.ship"), `${kv("lights")}${kv("doors_open")}${kv("doors_lock")}${kv("pwr_engines")}${kv("pwr_shields")}${kv("pwr_weapons")}${shieldFaceRows()}${kv("wpn_ready_count")}${kv("wpn_decoys")}`)}
       ${panel(
         t("panel.pilot"),
         `${kv("oxygen")}${kv("heart_rate")}${kv("body_temp")}${kv("crime_stat")}${kv("hunger")}${kv("thirst")}
@@ -561,8 +575,56 @@ function paintFlightLog() {
   host.innerHTML = rows || `<div class="muted">${t("log.empty")}</div>`;
 }
 
+const LIGHT_EXTRAS = new Set(["v_lights_on", "v_lights_off"]);
+
+function shipActions() {
+  return snapshot?.actions ?? [];
+}
+
+function lightsToggleAvailable() {
+  return shipActions().some((action) => action.action_name === "v_lights");
+}
+
+function canonicalAction(name: string) {
+  return LIGHT_EXTRAS.has(name) && lightsToggleAvailable() ? "v_lights" : name;
+}
+
+function visibleActions() {
+  const actions = shipActions();
+  if (!lightsToggleAvailable()) return actions;
+  return actions.filter((action) => !LIGHT_EXTRAS.has(action.action_name));
+}
+
+function pinnedActions() {
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const name of settings?.quick_actions ?? []) {
+    const canonical = canonicalAction(name);
+    if (seen.has(canonical)) continue;
+    seen.add(canonical);
+    names.push(canonical);
+  }
+  return names;
+}
+
+function actionAvailable(name: string) {
+  return shipActions().some((action) => action.action_name === name);
+}
+
+function actionCategory(name: string) {
+  return shipActions().find((action) => action.action_name === name)?.category ?? "";
+}
+
+function actionCard(name: string, options: { holdable?: boolean; pinned?: boolean; available?: boolean } = {}) {
+  const available = options.available ?? true;
+  const pinned = options.pinned ?? false;
+  const hint = actionHint(name, { holdable: options.holdable, category: actionCategory(name) });
+  const hold = options.holdable ? `<span class="hold">${t("actions.hold")}</span>` : available ? "" : `<span class="hold">${t("actions.unavailable")}</span>`;
+  return `<div class="action-card${pinned ? " pinned" : ""}" draggable="true" data-drag-action="${name}" title="${escapeHtml(hint)}"><button class="btn action-key" data-action="${name}" ${available ? "" : "disabled"} title="${escapeHtml(hint)}"><span class="name">${actionLabel(name)}</span>${hold}</button><button class="btn pin${pinned ? " on" : ""}" data-pin="${name}" title="${pinned ? t("actions.unpin") : t("actions.pin")}">${pinned ? "★" : "☆"}</button></div>`;
+}
+
 function actionsPage() {
-  const actions = (snapshot?.actions ?? []).filter((action) => {
+  const actions = visibleActions().filter((action) => {
     const q = actionFilter.trim().toLowerCase();
     if (!q) return true;
     return `${action.action_name} ${actionLabel(action.action_name)} ${action.category} ${categoryLabel(action.category)}`.toLowerCase().includes(q);
@@ -572,9 +634,9 @@ function actionsPage() {
     const key = action.category || "other";
     groups.set(key, [...(groups.get(key) ?? []), action]);
   }
-  const pinned = (settings?.quick_actions ?? []).filter((name) => (snapshot?.actions ?? []).some((action) => action.action_name === name));
+  const pinned = pinnedActions();
   return `
-    ${pinned.length ? panel(t("panel.quick"), `<div class="actions">${pinned.map((name) => `<button class="btn action-key" data-action="${name}"><span class="name">${actionLabel(name)}</span></button>`).join("")}</div>`) : ""}
+    ${panel(t("panel.quick"), `<p class="muted">${t("actions.quickHelp")}</p><div class="favorites-drop" data-favorites-drop>${pinned.length ? `<div class="actions">${pinned.map((name) => actionCard(name, { pinned: true, available: actionAvailable(name), holdable: shipActions().find((action) => action.action_name === name)?.holdable })).join("")}</div>` : `<div class="muted">${t("actions.favoriteEmpty")}</div>`}</div>`)}
     ${panel(
     t("panel.actions"),
     `<p class="muted">${t("actions.note")}</p>
@@ -587,10 +649,10 @@ function actionsPage() {
            <div class="group-title">${categoryLabel(category)}</div>
            <div class="actions">
              ${list
-               .map(
-                 (action) =>
-                   `<div class="action-card"><button class="btn action-key" data-action="${action.action_name}"><span class="name">${actionLabel(action.action_name)}</span><span class="code">${action.action_name}${action.holdable ? ` · ${t("actions.hold")}` : ""}</span></button><button class="btn pin" data-pin="${action.action_name}">${(settings?.quick_actions ?? []).includes(action.action_name) ? t("actions.unpin") : t("actions.pin")}</button></div>`,
-               )
+               .map((action) => actionCard(action.action_name, {
+                 holdable: action.holdable,
+                 pinned: pinned.includes(action.action_name),
+               }))
                .join("")}
            </div>`,
              )
@@ -755,6 +817,15 @@ function settingsPane() {
           </div>
           <p class="muted">${t("settings.hudLayoutHelp")}</p>
           <p class="muted">${t("settings.overlayHelp")}</p>
+          <label>${t("settings.favoriteHotkey")}<input id="favorite-hotkey" value="${escapeHtml(s?.favorites_hotkey ?? "Alt+Q")}" /></label>
+          <label>${t("settings.favoriteStyle")}
+            <select id="favorite-style">
+              <option value="wheel" ${(s?.favorites_menu_style ?? "wheel") === "wheel" ? "selected" : ""}>${t("settings.favoriteStyle.wheel")}</option>
+              <option value="dial" ${s?.favorites_menu_style === "dial" ? "selected" : ""}>${t("settings.favoriteStyle.dial")}</option>
+              <option value="popup" ${s?.favorites_menu_style === "popup" ? "selected" : ""}>${t("settings.favoriteStyle.popup")}</option>
+            </select>
+          </label>
+          <p class="muted">${t("settings.favoriteHelp")}</p>
         </div>`,
       )}
       ${panel(
@@ -1011,6 +1082,62 @@ function syncVoiceUi() {
   if (blend) blend.disabled = blendOff;
 }
 
+async function saveFavorites(names: string[]) {
+  settings = await api.saveSettings({ quick_actions: names });
+  render();
+}
+
+function bindActionBoard() {
+  if (page !== "actions") return;
+  let dragName = "";
+  app.querySelectorAll<HTMLElement>("[data-drag-action]").forEach((card) => {
+    card.addEventListener("dragstart", (event) => {
+      dragName = card.dataset.dragAction ?? "";
+      card.classList.add("dragging");
+      event.dataTransfer?.setData("text/plain", dragName);
+      if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+    });
+    card.addEventListener("dragend", () => {
+      card.classList.remove("dragging");
+      dragName = "";
+      app.querySelector("[data-favorites-drop]")?.classList.remove("over");
+    });
+  });
+  const drop = app.querySelector<HTMLElement>("[data-favorites-drop]");
+  drop?.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    drop.classList.add("over");
+  });
+  drop?.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop?.addEventListener("drop", async (event) => {
+    event.preventDefault();
+    drop.classList.remove("over");
+    const name = canonicalAction(event.dataTransfer?.getData("text/plain") || dragName);
+    if (!name) return;
+    const current = pinnedActions();
+    if (current.includes(name)) return;
+    if (current.length >= 16) {
+      setNoticeRaw(t("actions.quickFull"));
+      return;
+    }
+    await saveFavorites([...current, name]);
+  });
+  drop?.querySelectorAll<HTMLElement>("[data-drag-action]").forEach((card) => {
+    card.addEventListener("dragover", (event) => event.preventDefault());
+    card.addEventListener("drop", async (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const from = canonicalAction(event.dataTransfer?.getData("text/plain") || dragName);
+      const to = canonicalAction(card.dataset.dragAction ?? "");
+      if (!from || !to || from === to) return;
+      const current = pinnedActions().filter((name) => name !== from);
+      const index = current.indexOf(to);
+      current.splice(index < 0 ? current.length : index, 0, from);
+      await saveFavorites(current.slice(0, 16));
+    });
+  });
+}
+
 function bind() {
   syncAnnRail();
   syncRanges();
@@ -1056,14 +1183,19 @@ function bind() {
   });
   app.querySelectorAll<HTMLButtonElement>("[data-pin]").forEach((btn) => {
     btn.onclick = async () => {
-      const name = btn.dataset.pin ?? "";
-      const current = new Set(settings?.quick_actions ?? []);
-      if (current.has(name)) current.delete(name);
-      else current.add(name);
-      settings = await api.saveSettings({ quick_actions: [...current] });
+      const name = canonicalAction(btn.dataset.pin ?? "");
+      const current = pinnedActions();
+      const index = current.indexOf(name);
+      if (index >= 0) current.splice(index, 1);
+      else if (current.length >= 16) {
+        setNoticeRaw(t("actions.quickFull"));
+        return;
+      } else current.push(name);
+      settings = await api.saveSettings({ quick_actions: current });
       render();
     };
   });
+  bindActionBoard();
   app.querySelectorAll<HTMLButtonElement>("[data-page]").forEach((btn) => {
     btn.onclick = () => {
       page = btn.dataset.page as Page;
@@ -1237,6 +1369,7 @@ function bind() {
     overlayLockBusy = true;
     try {
       settings = await api.unlockOverlay();
+      overlayGeometryDirty = false;
       setNoticeKey("notice.unlocked");
       render();
     } finally {
@@ -1259,6 +1392,7 @@ function bind() {
     overlayLockBusy = true;
     try {
       settings = await api.lockOverlay();
+      overlayGeometryDirty = false;
       setNoticeKey("notice.locked");
       page = "dash";
       render();
@@ -1497,10 +1631,14 @@ function settingsPatch() {
     overlay_enabled: flag("overlay-enabled", settings?.overlay_enabled ?? false),
     overlay_locked: flag("overlay-locked", settings?.overlay_locked ?? true),
     overlay_click_through: flag("overlay-locked", settings?.overlay_locked ?? true),
-    overlay_x: num("overlay-x", settings?.overlay_x ?? 24),
-    overlay_y: num("overlay-y", settings?.overlay_y ?? 24),
-    overlay_width: num("overlay-width", settings?.overlay_width ?? 460),
-    overlay_height: num("overlay-height", settings?.overlay_height ?? 280),
+    ...(overlayGeometryDirty
+      ? {
+          overlay_x: num("overlay-x", settings?.overlay_x ?? 24),
+          overlay_y: num("overlay-y", settings?.overlay_y ?? 24),
+          overlay_width: num("overlay-width", settings?.overlay_width ?? 460),
+          overlay_height: num("overlay-height", settings?.overlay_height ?? 280),
+        }
+      : {}),
     hud_opacity: num("hud-opacity", settings?.hud_opacity ?? 1),
     arrival_alert_enabled: flag("arrival-alert", settings?.arrival_alert_enabled ?? false),
     arrival_kinds: app.querySelector("[data-arrival-kind]")
@@ -1543,6 +1681,8 @@ function settingsPatch() {
     ui_language: text("ui-language", settings?.ui_language ?? getLang()),
     ui_theme: text("ui-theme", settings?.ui_theme ?? "bridge"),
     auto_reconnect: flag("auto-reconnect", settings?.auto_reconnect ?? true),
+    favorites_hotkey: text("favorite-hotkey", settings?.favorites_hotkey ?? "Alt+Q") || "Alt+Q",
+    favorites_menu_style: (text("favorite-style", settings?.favorites_menu_style ?? "wheel") || "wheel") as SettingsView["favorites_menu_style"],
     overlay_fields: app.querySelector("[data-overlay-field]")
       ? [...app.querySelectorAll<HTMLInputElement>("[data-overlay-field]")].filter((item) => item.checked).map((item) => item.dataset.overlayField ?? "")
       : settings?.overlay_fields ?? [],
@@ -1564,10 +1704,30 @@ function settingsPatch() {
 function bindSettingsAutosave() {
   const root = app.querySelector(".settings-scroll") ?? app.querySelector(".tablet-page");
   if (!root) return;
+  overlayGeometryDirty = false;
   root.addEventListener("change", (event) => {
     const target = event.target as HTMLElement | null;
     if (!target || target.id.startsWith("voice-filter")) return;
     if (target.id === "ai-mode") return;
+    if (target.id === "overlay-locked") {
+      const locked = (target as HTMLInputElement).checked;
+      window.clearTimeout(settingsSaveTimer);
+      overlayLockBusy = true;
+      void (locked ? api.lockOverlay() : api.unlockOverlay())
+        .then((next) => {
+          settings = next;
+          overlayGeometryDirty = false;
+          setNoticeKey(locked ? "notice.locked" : "notice.unlocked");
+          render();
+        })
+        .finally(() => {
+          overlayLockBusy = false;
+        });
+      return;
+    }
+    if (target.id === "overlay-x" || target.id === "overlay-y" || target.id === "overlay-width" || target.id === "overlay-height") {
+      overlayGeometryDirty = true;
+    }
     if (target.id === "state-voice") {
       const on = (target as HTMLInputElement).checked;
       root.querySelectorAll<HTMLInputElement>("[data-state-voice]").forEach((input) => {
@@ -1581,6 +1741,9 @@ function bindSettingsAutosave() {
     if (!target || target.tagName !== "INPUT") return;
     if (target.type === "checkbox") return;
     if (target.id.startsWith("voice-filter")) return;
+    if (target.id === "overlay-x" || target.id === "overlay-y" || target.id === "overlay-width" || target.id === "overlay-height") {
+      overlayGeometryDirty = true;
+    }
     scheduleSettingsSave(target.type === "range" ? true : false);
   });
 }
@@ -1607,6 +1770,15 @@ async function saveSettingsQuiet() {
   if (overlayLockBusy) return;
   if (page !== "settings" && page !== "tablet") return;
   settings = await api.saveSettings(settingsPatch());
+  overlayGeometryDirty = false;
+  const overlayX = app.querySelector<HTMLInputElement>("#overlay-x");
+  const overlayY = app.querySelector<HTMLInputElement>("#overlay-y");
+  const overlayW = app.querySelector<HTMLInputElement>("#overlay-width");
+  const overlayH = app.querySelector<HTMLInputElement>("#overlay-height");
+  if (overlayX) overlayX.value = String(settings.overlay_x);
+  if (overlayY) overlayY.value = String(settings.overlay_y);
+  if (overlayW) overlayW.value = String(settings.overlay_width);
+  if (overlayH) overlayH.value = String(settings.overlay_height);
   settingsSaveStatus = t("settings.saved");
   updateSettingsSaveStatus();
   if (page === "tablet") {
@@ -1669,7 +1841,7 @@ async function sendChat() {
     const result = await api.aiChat(text);
     chatLog.push({ role: "assistant", content: errorLabel(result.reply) });
     pending = result.pending_action;
-    if (settings?.speak_replies) speak(errorLabel(result.reply));
+    if (settings?.speak_replies) speak(result.spoken || errorLabel(result.reply));
   } catch (err) {
     chatLog.push({ role: "assistant", content: errorLabel(String(err)) });
   }
