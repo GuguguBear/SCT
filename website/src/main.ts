@@ -1,6 +1,8 @@
 import { ABOUT, ABOUT_SITES } from "./about";
+import { demoHtml, DEMO_THEMES, type DemoPage, type DemoTheme } from "./demo";
 import { GUIDE } from "./guide";
 import { COPY, detectLang, LANGS, normalizeLang, type Lang } from "./i18n";
+import "./demo.css";
 
 const STORE_KEY = "sct-site-lang";
 const SITE = location.origin;
@@ -31,7 +33,8 @@ type Page = "home" | "guide" | "about";
 const app = document.querySelector("#app")!;
 let lang: Lang = "zh-CN";
 let page: Page = "home";
-let shotId = "dashboard";
+let shotId: DemoPage = "dashboard";
+let demoTheme: DemoTheme = "bridge";
 let version = "";
 let menuOpen = false;
 
@@ -80,10 +83,6 @@ function readLang(): Lang {
   if (parsed.lang) return parsed.lang;
   const saved = localStorage.getItem(STORE_KEY);
   return saved ? normalizeLang(saved) : detectLang();
-}
-
-function shotSrc(id: string) {
-  return `/screenshots/${lang}/${id}.png`;
 }
 
 function pageUrl(next: Lang, nextPage: Page) {
@@ -178,7 +177,7 @@ function homeHtml() {
             </div>
           </div>
           <figure class="hero-shot">
-            <img src="${shotSrc("dashboard")}" alt="${escapeHtml(t.shots[0].title)}" width="1360" height="860" />
+            ${demoHtml(lang, demoTheme, "dashboard")}
           </figure>
         </div>
       </section>
@@ -221,7 +220,7 @@ function homeHtml() {
               ${t.shots.map((item) => `<button class="thumb ${item.id === shot.id ? "active" : ""}" data-shot="${item.id}" type="button"><b>${escapeHtml(item.title)}</b><small>${escapeHtml(item.body)}</small></button>`).join("")}
             </div>
             <div>
-              <div class="stage"><img src="${shotSrc(shot.id)}" alt="${escapeHtml(shot.title)}" /></div>
+              <div class="stage demo-stage">${demoHtml(lang, demoTheme, shot.id as DemoPage)}</div>
               <p class="caption">${escapeHtml(shot.title)} · ${escapeHtml(shot.body)}</p>
             </div>
           </div>
@@ -421,9 +420,22 @@ function bind() {
   });
   app.querySelectorAll<HTMLButtonElement>("[data-shot]").forEach((button) => {
     button.addEventListener("click", () => {
-      shotId = button.dataset.shot || "dashboard";
+      shotId = (button.dataset.shot as DemoPage) || "dashboard";
       render();
       document.querySelector("#shots")?.scrollIntoView({ block: "start" });
+    });
+  });
+  app.querySelectorAll<HTMLButtonElement>("[data-demo-page]").forEach((button) => {
+    button.addEventListener("click", () => {
+      shotId = (button.dataset.demoPage as DemoPage) || "dashboard";
+      render();
+    });
+  });
+  app.querySelectorAll("[data-demo-theme]").forEach((node) => {
+    node.addEventListener("change", (event) => {
+      const next = (event.target as { value?: string }).value ?? "";
+      demoTheme = DEMO_THEMES.includes(next as DemoTheme) ? (next as DemoTheme) : "bridge";
+      render();
     });
   });
 }

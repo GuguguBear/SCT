@@ -229,10 +229,23 @@ function kv(id: string) {
   return `<div class="kv ${tone}" data-kv="${id}"><span class="k">${zh(id)}</span><span class="v">${valueLabel(fieldText(snapshot, id))}</span></div>`;
 }
 
+function lampClass(text: string) {
+  return /MAJOR|HIT|MISL|CRIT/i.test(text) ? "bad" : /MINOR|FLASH/i.test(text) ? "warn" : /NOMINAL|ON|READY/i.test(text) ? "on" : "";
+}
+
 function lamp(id: string) {
   const text = fieldText(snapshot, id);
-  const cls = /MAJOR|HIT|MISL|CRIT/i.test(text) ? "bad" : /MINOR|FLASH/i.test(text) ? "warn" : /NOMINAL|ON|READY/i.test(text) ? "on" : "";
-  return `<div class="lamp ${cls}" data-lamp="${id}"><div class="n">${t(`ann.${id}`)}</div><div class="s">${valueLabel(text)}</div></div>`;
+  const cls = lampClass(text);
+  return `<div class="lamp ${cls}" data-lamp="${id}"><i class="pip"></i><div class="n">${t(`ann.${id}`)}</div><div class="s">${valueLabel(text)}</div></div>`;
+}
+
+function syncAnnRail() {
+  const rail = app.querySelector("[data-ann-rail]");
+  if (!rail) return;
+  const lamps = [...rail.querySelectorAll(".lamp")];
+  const critical = lamps.some((node) => node.classList.contains("bad"));
+  rail.classList.toggle("critical", critical);
+  rail.classList.toggle("caution", !critical && lamps.some((node) => node.classList.contains("warn")));
 }
 
 function currentShellKey() {
@@ -295,11 +308,18 @@ function paintLive() {
   });
   app.querySelectorAll<HTMLElement>("[data-lamp]").forEach((lampNode) => {
     const text = fieldText(snapshot, lampNode.dataset.lamp ?? "");
-    const cls = /MAJOR|HIT|MISL|CRIT/i.test(text) ? "bad" : /MINOR|FLASH/i.test(text) ? "warn" : /NOMINAL|ON|READY/i.test(text) ? "on" : "";
-    lampNode.className = `lamp ${cls}`.trim();
+    const cls = lampClass(text);
+    const next = `lamp ${cls}`.trim();
+    const prev = [...lampNode.classList].filter((name) => name !== "kick").join(" ");
+    lampNode.className = next;
+    if (prev && prev !== next) {
+      lampNode.classList.add("kick");
+      window.setTimeout(() => lampNode.classList.remove("kick"), 420);
+    }
     const state = lampNode.querySelector(".s");
     if (state) state.textContent = valueLabel(text);
   });
+  syncAnnRail();
   if (snapshot?.contract) {
     setLive("[data-live='contract-title']", snapshot.contract.title);
     setLive("[data-live='contract-detail']", `${snapshot.contract.objective} · ${snapshot.contract.completed}/${snapshot.contract.total}`);
@@ -403,6 +423,10 @@ function render() {
           <div class="tb-item"><span class="k">${t("chrome.ship")}</span><span class="v" data-live="ship">${snapshot?.vehicle_name ?? "—"}</span></div>
           <div class="tb-item"><span class="k">${t("chrome.loc")}</span><span class="v" data-live="loc">${snapshot?.location_path ?? "—"}</span></div>
         </div>
+        <div class="tb-prefs">
+          <select id="ui-language" title="${t("settings.language")}" aria-label="${t("settings.language")}">${LANGS.map((item) => `<option value="${item.id}" ${getLang() === item.id ? "selected" : ""}>${item.name}</option>`).join("")}</select>
+          <select id="ui-theme" title="${t("settings.theme")}" aria-label="${t("settings.theme")}">${THEMES.map((item) => `<option value="${item}" ${normalizeTheme(settings?.ui_theme) === item ? "selected" : ""}>${t(`theme.${item}`)}</option>`).join("")}</select>
+        </div>
         <div class="tb-status" data-tauri-drag-region>
           <div class="status-pill ${statusClass(snapshot?.status)}">${snapshot?.demo ? `${t("chrome.demo")} · ` : ""}${statusLabel(snapshot?.status)}</div>
         </div>
@@ -473,7 +497,7 @@ function dashPage() {
         }`,
       )}
     </div>
-    ${panel(t("panel.ann"), `<div class="ann-rail">${ANN.map(lamp).join("")}</div>`)}
+    ${panel(t("panel.ann"), `<div class="ann-rail" data-ann-rail>${ANN.map(lamp).join("")}</div>`)}
     ${panel(t("panel.log"), flightPanel())}
     </div>
   `;
@@ -897,19 +921,7 @@ function settingsPane() {
       </div>`,
     )}</div>`;
   }
-  return `<div class="settings-pane cols">
-    ${panel(
-      t("panel.language"),
-      `<div class="form">
-        <label>${t("settings.language")}
-          <select id="ui-language">${LANGS.map((item) => `<option value="${item.id}" ${getLang() === item.id ? "selected" : ""}>${item.name}</option>`).join("")}</select>
-        </label>
-        <label>${t("settings.theme")}
-          <select id="ui-theme">${THEMES.map((item) => `<option value="${item}" ${normalizeTheme(settings?.ui_theme) === item ? "selected" : ""}>${t(`theme.${item}`)}</option>`).join("")}</select>
-        </label>
-        <p class="muted">${t("settings.themeHelp")}</p>
-      </div>`,
-    )}
+  return `<div class="settings-pane">
     ${panel(
       t("panel.link"),
       `<div class="form">
@@ -961,6 +973,7 @@ function syncVoiceUi() {
 }
 
 function bind() {
+  syncAnnRail();
   syncRanges();
   app.querySelectorAll<HTMLInputElement>('input[type="range"]').forEach((input) => {
     input.addEventListener("input", () => syncRanges());
@@ -1123,6 +1136,9 @@ function bind() {
       const url = link.dataset.url;
       if (url) openUrl(url).catch(() => undefined);
     });
+  });
+  app.querySelector(".tb-prefs")?.addEventListener("pointerdown", (event) => {
+    event.stopPropagation();
   });
   app.querySelector("#ui-language")?.addEventListener("change", () => {
     const lang = normalizeLang(app.querySelector<HTMLSelectElement>("#ui-language")?.value);
