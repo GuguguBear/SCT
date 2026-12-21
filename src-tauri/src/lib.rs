@@ -69,9 +69,13 @@ async fn save_settings(
     patch: SettingsPatch,
 ) -> Result<SettingsView, String> {
     let mut settings = state.settings.lock().await;
+    let overlay_was_unlocked = !settings.overlay_locked;
     apply_patch(&mut settings, patch);
     resolve_voice_defaults(&mut settings);
-    if !settings.overlay_locked {
+    // Dragging updates the window first. The settings form can still hold the
+    // old coordinates, so an unlocked overlay, or a lock that just happened,
+    // must keep the live window position instead of snapping back.
+    if overlay_was_unlocked {
         if let Some(window) = app.get_webview_window("overlay") {
             if let Ok((x, y, width, height)) = read_overlay_geometry(&window) {
                 settings.overlay_x = x;

@@ -81,6 +81,7 @@ let updateBusy = false;
 let modelRefreshTimer = 0;
 let settingsSaveTimer = 0;
 let settingsSaveStatus = "";
+let overlayLockBusy = false;
 let maximized = false;
 let pointerHeld = false;
 let renderPending = false;
@@ -1232,9 +1233,15 @@ function bind() {
   });
   syncOverlayFieldPicker();
   app.querySelector("#overlay-unlock")?.addEventListener("click", async () => {
-    settings = await api.unlockOverlay();
-    setNoticeKey("notice.unlocked");
-    render();
+    window.clearTimeout(settingsSaveTimer);
+    overlayLockBusy = true;
+    try {
+      settings = await api.unlockOverlay();
+      setNoticeKey("notice.unlocked");
+      render();
+    } finally {
+      overlayLockBusy = false;
+    }
   });
   app.querySelector("#hud-layout-start")?.addEventListener("click", async () => {
     await api.startHudLayout();
@@ -1248,10 +1255,16 @@ function bind() {
     render();
   });
   app.querySelector("#overlay-lock")?.addEventListener("click", async () => {
-    settings = await api.lockOverlay();
-    setNoticeKey("notice.locked");
-    page = "dash";
-    render();
+    window.clearTimeout(settingsSaveTimer);
+    overlayLockBusy = true;
+    try {
+      settings = await api.lockOverlay();
+      setNoticeKey("notice.locked");
+      page = "dash";
+      render();
+    } finally {
+      overlayLockBusy = false;
+    }
   });
   app.querySelector("#preview-zh")?.addEventListener("click", async () => {
     await saveSettingsQuiet();
@@ -1591,6 +1604,7 @@ function updateSettingsSaveStatus() {
 }
 
 async function saveSettingsQuiet() {
+  if (overlayLockBusy) return;
   if (page !== "settings" && page !== "tablet") return;
   settings = await api.saveSettings(settingsPatch());
   settingsSaveStatus = t("settings.saved");
