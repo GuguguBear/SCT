@@ -11,6 +11,9 @@ html, body, #wheel {
   color: var(--text, #d7eef6);
   overflow: hidden;
 }
+body.preview {
+  background: #071018 !important;
+}
 .menu {
   width: 100%;
   height: 100%;
@@ -81,6 +84,20 @@ html, body, #wheel {
   gap: 8px;
 }
 .popup button { min-height: 48px; padding: 8px; text-align: left; }
+.popup button small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted, #7d97a4);
+  font-size: 12px;
+}
+.popup button:disabled,
+.slice:disabled,
+.dial-item:disabled,
+.slice.unavailable,
+.dial-item.unavailable {
+  opacity: 0.55;
+  cursor: default;
+}
 .muted, .empty {
   color: var(--muted, #7d97a4);
   text-align: center;

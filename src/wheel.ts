@@ -14,11 +14,31 @@ let snapshot: Snapshot | null = null;
 let selected = 0;
 let offset = 0;
 
+const LIGHT_EXTRAS = new Set(["v_lights_on", "v_lights_off"]);
+
+function liveActions() {
+  return new Set((snapshot?.actions ?? []).map((action) => action.action_name));
+}
+
+function canonicalAction(name: string) {
+  return LIGHT_EXTRAS.has(name) && liveActions().has("v_lights") ? "v_lights" : name;
+}
+
 function favorites() {
-  const names = settings?.quick_actions ?? [];
-  const live = new Set((snapshot?.actions ?? []).map((action) => action.action_name));
-  if (snapshot?.demo) return names;
-  return names.filter((name) => live.has(name));
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const name of settings?.quick_actions ?? []) {
+    const canonical = canonicalAction(name);
+    if (!canonical || seen.has(canonical)) continue;
+    seen.add(canonical);
+    names.push(canonical);
+  }
+  return names;
+}
+
+function actionAvailable(name: string) {
+  if (snapshot?.demo) return true;
+  return liveActions().has(name);
 }
 
 function style() {
@@ -47,7 +67,10 @@ function render() {
   const current = view[selected] ?? view[0];
   if (style() === "popup") {
     root.innerHTML = `<div class="menu"><div class="popup"><h2>${t("panel.quick")}</h2><div class="popup-grid">${view
-      .map((name) => `<button data-action="${name}" title="${actionHint(name)}">${actionLabel(name)}</button>`)
+      .map((name) => {
+        const available = actionAvailable(name);
+        return `<button data-action="${name}" title="${actionHint(name)}" ${available ? "" : "disabled"}><span>${actionLabel(name)}</span>${available ? "" : `<small>${t("actions.unavailable")}</small>`}</button>`;
+      })
       .join("")}</div><p class="muted">${t("wheel.close")}</p></div></div>`;
   } else {
     const radius = style() === "dial" ? 188 : 196;
@@ -59,10 +82,11 @@ function render() {
             : -Math.PI / 2 + (index * 2 * Math.PI) / view.length;
           const x = 260 + Math.cos(angle) * radius;
           const y = 260 + Math.sin(angle) * radius;
-          return `<button class="${style() === "dial" ? "dial-item" : "slice"}${index === selected ? " on" : ""}" data-action="${name}" data-index="${index}" title="${actionHint(name)}" style="left:${x}px;top:${y}px">${actionLabel(name)}</button>`;
+          const available = actionAvailable(name);
+          return `<button class="${style() === "dial" ? "dial-item" : "slice"}${index === selected ? " on" : ""}${available ? "" : " unavailable"}" data-action="${name}" data-index="${index}" title="${actionHint(name)}" style="left:${x}px;top:${y}px" ${available ? "" : "disabled"}>${actionLabel(name)}</button>`;
         })
         .join("")}
-      <div class="hub"><div><b>${actionLabel(current)}</b><span>${actionHint(current)}</span></div></div>
+      <div class="hub"><div><b>${actionLabel(current)}</b><span>${actionAvailable(current) ? actionHint(current) : t("actions.unavailable")}</span></div></div>
       <div class="hint">${t("wheel.help")}</div>
     </div></div>`;
   }
@@ -80,7 +104,7 @@ function render() {
 }
 
 async function fire(name: string) {
-  if (!name) return;
+  if (!name || !actionAvailable(name)) return;
   try {
     await api.triggerAction(name);
   } catch {
@@ -120,12 +144,27 @@ window.addEventListener("wheel", (event) => {
   render();
 }, { passive: false });
 
-void refresh();
-onTelemetry((next) => {
-  snapshot = next;
+const preview = new URLSearchParams(location.search).get("preview");
+if (preview) {
+  document.body.classList.add("preview");
+  settings = {
+    ui_theme: "lime",
+    ui_language: "zh-CN",
+    favorites_menu_style: preview === "wheel" || preview === "dial" ? preview : "popup",
+    quick_actions: ["emote_agree", "emote_chicken", "emote_flex", "emote_salute", "emote_gloat", "emote_sit", "emote_bow", "emote_dance", "emote_sleep"],
+  } as SettingsView;
+  snapshot = { demo: false, actions: [] } as unknown as Snapshot;
+  applyTheme(settings.ui_theme);
+  setLang(normalizeLang(settings.ui_language));
   render();
-});
-getCurrentWindow().setAlwaysOnTop(true).catch(() => undefined);
-window.setInterval(() => {
+} else {
   void refresh();
-}, 1500);
+  onTelemetry((next) => {
+    snapshot = next;
+    render();
+  });
+  getCurrentWindow().setAlwaysOnTop(true).catch(() => undefined);
+  window.setInterval(() => {
+    void refresh();
+  }, 1500);
+}

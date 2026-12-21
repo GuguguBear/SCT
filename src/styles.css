@@ -647,6 +647,19 @@ input[type="range"]:focus::-webkit-slider-thumb { box-shadow: 0 0 0 2px rgba(63,
   color: var(--accent);
   font-variant-numeric: tabular-nums;
 }
+.range-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.range-scale {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
 .btn {
   background: var(--btn);
   color: var(--text);

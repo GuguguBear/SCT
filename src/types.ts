@@ -95,6 +95,7 @@ export type SettingsView = {
   voice_bright: number;
   arrival_panel_width: number;
   arrival_panel_height: number;
+  arrival_alert_style: "panel" | "holo" | "banner" | "nav";
   threat_alert_enabled: boolean;
   threat_alert_style: "panel" | "holo";
   threat_voice_enabled: boolean;
@@ -290,6 +291,14 @@ export function weaponsAllReady(snapshot: Snapshot | null): boolean {
   const total = fieldNumber(snapshot, "wpn_total_count");
   if (ready == null || total == null || total <= 0) return true;
   return ready + 1e-6 >= total;
+}
+
+export function idrisSpinalReportsUnready(snapshot: Snapshot | null): boolean {
+  return fieldText(snapshot, "veh_class").toUpperCase().includes("IDRIS");
+}
+
+export function weaponsMinorQuiet(snapshot: Snapshot | null): boolean {
+  return weaponsAllReady(snapshot) || idrisSpinalReportsUnready(snapshot);
 }
 
 export function shieldsNominal(snapshot: Snapshot | null): boolean {

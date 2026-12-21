@@ -15,7 +15,7 @@ import {
   shieldLayout,
   shieldsQuiet,
   shieldsNominal,
-  weaponsAllReady,
+  weaponsMinorQuiet,
   type PendingAction,
   type AiProvider,
   type FlightEvent,
@@ -78,7 +78,7 @@ let localModels: string[] = [];
 let cloudModels: string[] = [];
 let localModelStatus = "";
 let cloudModelStatus = "";
-let appVersion = "0.1.18";
+let appVersion = "0.1.19";
 let pendingUpdate: Update | null = null;
 let updateStatus = "";
 let updateBusy = false;
@@ -252,7 +252,7 @@ function shieldFaceRows() {
 
 function lampClass(id: string, text: string) {
   if (id === "ann_thr" && /MAJOR/i.test(text) && quantumPrep(snapshot)) return "";
-  if (id === "ann_wpn" && /MINOR/i.test(text) && !/MAJOR/i.test(text) && weaponsAllReady(snapshot)) return "";
+  if (id === "ann_wpn" && /MINOR/i.test(text) && !/MAJOR/i.test(text) && weaponsMinorQuiet(snapshot)) return "";
   if (id === "ann_shld" && /MINOR/i.test(text) && !/MAJOR/i.test(text) && shieldsNominal(snapshot) && !shieldsQuiet(snapshot)) return "";
   return /MAJOR|HIT|MISL|CRIT/i.test(text) ? "bad" : /MINOR|FLASH/i.test(text) ? "warn" : /NOMINAL|ON|READY/i.test(text) ? "on" : "";
 }
@@ -829,6 +829,7 @@ function settingsPane() {
             </select>
           </label>
           <p class="muted">${t("settings.favoriteHelp")}</p>
+          ${(s?.favorites_hotkey ?? "").toLowerCase().includes("alt") && (s?.favorites_hotkey ?? "").toLowerCase().includes("shift") ? `<p class="muted">${t("settings.favoriteHotkeyAltShift")}</p>` : ""}
         </div>`,
       )}
       ${panel(
@@ -847,8 +848,18 @@ function settingsPane() {
           <div class="voice-switch-grid">
             ${ARRIVAL_KINDS.map((id) => `<label class="check"><input type="checkbox" data-arrival-kind="${id}" ${(s?.arrival_kinds ?? ARRIVAL_KINDS).includes(id) ? "checked" : ""} ${s?.arrival_alert_enabled === false ? "disabled" : ""} />${t(`settings.arrivalKind.${id}`)}</label>`).join("")}
           </div>
-          <label>${t("settings.arrivalW")} <input id="arrival-width" type="range" min="480" max="1400" step="20" value="${s?.arrival_panel_width ?? 920}" /></label>
-          <label>${t("settings.arrivalH")} <input id="arrival-height" type="range" min="160" max="480" step="10" value="${s?.arrival_panel_height ?? 280}" /></label>
+          ${arrivalSizeSlider("arrival-width", t("settings.arrivalW"), 480, 1400, 20, s?.arrival_panel_width ?? 920)}
+          ${arrivalSizeSlider("arrival-height", t("settings.arrivalH"), 160, 480, 10, s?.arrival_panel_height ?? 280)}
+          <p class="muted">${t("settings.arrivalSizeHelp")}</p>
+          <label>${t("settings.arrivalStyle")}
+            <select id="arrival-style">
+              <option value="panel" ${(s?.arrival_alert_style ?? "panel") === "panel" ? "selected" : ""}>${t("settings.arrivalStyle.panel")}</option>
+              <option value="holo" ${s?.arrival_alert_style === "holo" ? "selected" : ""}>${t("settings.arrivalStyle.holo")}</option>
+              <option value="banner" ${s?.arrival_alert_style === "banner" ? "selected" : ""}>${t("settings.arrivalStyle.banner")}</option>
+              <option value="nav" ${s?.arrival_alert_style === "nav" ? "selected" : ""}>${t("settings.arrivalStyle.nav")}</option>
+            </select>
+          </label>
+          <p class="muted">${t("settings.arrivalStyleHelp")}</p>
           <label class="check"><input id="threat-alert" type="checkbox" ${s?.threat_alert_enabled ? "checked" : ""} />${t("settings.threat")}</label>
           <label>${t("settings.threatStyle")}
             <select id="threat-style">
@@ -1059,6 +1070,20 @@ function pctText(value: number) {
   return `${Math.round(value * 100)}%`;
 }
 
+function pxText(value: number) {
+  return `${Math.round(value)} px`;
+}
+
+function arrivalSizeSlider(id: string, label: string, min: number, max: number, step: number, value: number) {
+  return `<label>${label}
+    <span class="range-line">
+      <input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${value}" data-range-px />
+      <span data-range-value>${pxText(value)}</span>
+    </span>
+    <span class="range-scale"><span>${min} px</span><span>${max} px</span></span>
+  </label>`;
+}
+
 function rangeText(kind: string, value: number) {
   if (kind === "pitch") return `${value > 0 ? "+" : ""}${Math.round(value)}`;
   if (kind === "rate") return `${value.toFixed(1)}×`;
@@ -1080,6 +1105,7 @@ function syncRanges() {
     const valueNode = input.parentElement?.querySelector("[data-range-value]");
     if (!valueNode) return;
     if (input.hasAttribute("data-range-pct")) valueNode.textContent = pctText(Number(input.value));
+    else if (input.hasAttribute("data-range-px")) valueNode.textContent = pxText(Number(input.value));
     else if (input.dataset.rangeShow) valueNode.textContent = rangeText(input.dataset.rangeShow, Number(input.value));
   });
 }
@@ -1678,6 +1704,7 @@ function settingsPatch() {
     voice_bright: num("voice-bright", settings?.voice_bright ?? 0.55),
     arrival_panel_width: num("arrival-width", settings?.arrival_panel_width ?? 920),
     arrival_panel_height: num("arrival-height", settings?.arrival_panel_height ?? 280),
+    arrival_alert_style: (text("arrival-style", settings?.arrival_alert_style ?? "panel") || "panel") as SettingsView["arrival_alert_style"],
     threat_alert_enabled: flag("threat-alert", settings?.threat_alert_enabled ?? false),
     threat_alert_style: (text("threat-style", settings?.threat_alert_style ?? "panel") || "panel") as SettingsView["threat_alert_style"],
     threat_voice_enabled: settings?.threat_voice_enabled ?? true,
@@ -2077,7 +2104,7 @@ async function boot() {
   aiProviders = await api.listAiProviders().catch(() => []);
   snapshot = await api.getSnapshot();
   maximized = await win.isMaximized().catch(() => false);
-  appVersion = await getVersion().catch(() => "0.1.18");
+  appVersion = await getVersion().catch(() => "0.1.19");
   app.addEventListener("pointerdown", holdPointer);
   window.addEventListener("pointerup", releasePointer, true);
   window.addEventListener("pointercancel", releasePointer, true);

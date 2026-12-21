@@ -14,12 +14,22 @@ const root = document.querySelector("#arrival")!;
 let raf = 0;
 let holdTimer = 0;
 
-function drawPanel(alert: ArrivalAlert, width: number, height: number) {
+function arrivalCopy(alert: ArrivalAlert) {
+  const lang = getLang();
+  const kindKey = ["system", "star", "planet", "moon", "city", "station", "jump", "poi"].includes(alert.kind) ? `arrival.${alert.kind}` : "arrival.title";
+  const place = lang.startsWith("zh") ? alert.name_zh || alert.name_en : alert.name_en || alert.name_zh;
+  return { kind: t(kindKey), place, title: t("arrival.at", { name: place }), path: alert.path };
+}
+
+function drawPanel(alert: ArrivalAlert, width: number, height: number, style: "panel" | "holo" | "banner" | "nav") {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d")!;
   ctx.clearRect(0, 0, width, height);
+  if (style === "holo") return drawHolo(ctx, canvas, alert, width, height);
+  if (style === "banner") return drawBanner(ctx, canvas, alert, width, height);
+  if (style === "nav") return drawNav(ctx, canvas, alert, width, height);
 
   const pad = 12;
   const x = pad;
@@ -42,9 +52,7 @@ function drawPanel(alert: ArrivalAlert, width: number, height: number) {
   const nameSize = Math.max(26, Math.round(height * 0.22));
   const enSize = Math.max(15, Math.round(height * 0.09));
   const pathSize = Math.max(12, Math.round(height * 0.055));
-  const lang = getLang();
-  const kindKey = ["system", "star", "planet", "moon", "city", "station", "jump", "poi"].includes(alert.kind) ? `arrival.${alert.kind}` : "arrival.title";
-  const place = lang.startsWith("zh") ? alert.name_zh || alert.name_en : alert.name_en || alert.name_zh;
+  const copy = arrivalCopy(alert);
   const maxTextW = panelW - 56;
 
   ctx.save();
@@ -53,12 +61,12 @@ function drawPanel(alert: ArrivalAlert, width: number, height: number) {
   ctx.clip();
   ctx.textAlign = "center";
   ctx.fillStyle = paint.title;
-  drawFittedText(ctx, t(kindKey), width / 2, y + panelH * 0.17, maxTextW, titleSize, { family: paint.font });
+  drawFittedText(ctx, copy.kind, width / 2, y + panelH * 0.17, maxTextW, titleSize, { family: paint.font });
 
   ctx.shadowColor = paint.glow;
   ctx.shadowBlur = 16;
   ctx.fillStyle = paint.name;
-  drawFittedText(ctx, t("arrival.at", { name: place }), width / 2, y + panelH * 0.46, maxTextW, nameSize, {
+  drawFittedText(ctx, copy.title, width / 2, y + panelH * 0.46, maxTextW, nameSize, {
     maxLines: 2,
     maxHeight: panelH * 0.4,
     family: paint.font,
@@ -66,12 +74,110 @@ function drawPanel(alert: ArrivalAlert, width: number, height: number) {
   ctx.shadowBlur = 0;
 
   ctx.fillStyle = paint.amber;
-  drawFittedText(ctx, place, width / 2, y + panelH * 0.74, maxTextW, enSize, {
+  drawFittedText(ctx, copy.place, width / 2, y + panelH * 0.74, maxTextW, enSize, {
     family: paint.font,
   });
 
   ctx.fillStyle = paint.muted;
-  drawFittedText(ctx, alert.path, width / 2, y + panelH * 0.88, maxTextW, pathSize, { weight: 500, family: paint.font });
+  drawFittedText(ctx, copy.path, width / 2, y + panelH * 0.88, maxTextW, pathSize, { weight: 500, family: paint.font });
+  ctx.restore();
+  return canvas;
+}
+
+function drawHolo(
+  ctx: CanvasRenderingContext2D,
+  canvas: HTMLCanvasElement,
+  alert: ArrivalAlert,
+  width: number,
+  height: number,
+) {
+  const paint = themePaint();
+  const copy = arrivalCopy(alert);
+  const maxTextW = width - 48;
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.shadowColor = "rgba(0, 0, 0, 0.9)";
+  ctx.shadowBlur = 10;
+  ctx.fillStyle = paint.title;
+  drawFittedText(ctx, copy.kind, width / 2, height * 0.22, maxTextW, Math.max(13, Math.round(height * 0.08)), { family: paint.font });
+  ctx.fillStyle = paint.name;
+  drawFittedText(ctx, copy.title, width / 2, height * 0.48, maxTextW, Math.max(28, Math.round(height * 0.24)), {
+    maxLines: 2,
+    maxHeight: height * 0.36,
+    family: paint.font,
+  });
+  ctx.strokeStyle = paint.accent;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(width / 2 - 70, height * 0.62);
+  ctx.lineTo(width / 2 + 70, height * 0.62);
+  ctx.stroke();
+  ctx.fillStyle = paint.amber;
+  drawFittedText(ctx, copy.place, width / 2, height * 0.74, maxTextW, Math.max(15, Math.round(height * 0.09)), { family: paint.font });
+  ctx.fillStyle = paint.muted;
+  drawFittedText(ctx, copy.path, width / 2, height * 0.88, maxTextW, Math.max(12, Math.round(height * 0.055)), { weight: 500, family: paint.font });
+  ctx.restore();
+  return canvas;
+}
+
+function drawBanner(
+  ctx: CanvasRenderingContext2D,
+  canvas: HTMLCanvasElement,
+  alert: ArrivalAlert,
+  width: number,
+  height: number,
+) {
+  const paint = themePaint();
+  const copy = arrivalCopy(alert);
+  const pad = 10;
+  ctx.fillStyle = "rgba(3, 10, 14, 0.42)";
+  ctx.fillRect(pad, pad, width - pad * 2, height - pad * 2);
+  ctx.fillStyle = paint.bar;
+  ctx.fillRect(pad, pad, 6, height - pad * 2);
+  const maxTextW = width - 56;
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.shadowColor = "rgba(0, 0, 0, 0.85)";
+  ctx.shadowBlur = 8;
+  ctx.fillStyle = paint.title;
+  drawFittedText(ctx, `${copy.kind} · ${copy.path}`, width / 2, height * 0.32, maxTextW, 13, { family: paint.font });
+  ctx.fillStyle = paint.name;
+  drawFittedText(ctx, copy.title, width / 2, height * 0.58, maxTextW, Math.max(22, Math.round(height * 0.28)), { family: paint.font });
+  ctx.fillStyle = paint.amber;
+  drawFittedText(ctx, copy.place, width / 2, height * 0.82, maxTextW, 14, { family: paint.font });
+  ctx.restore();
+  return canvas;
+}
+
+function drawNav(
+  ctx: CanvasRenderingContext2D,
+  canvas: HTMLCanvasElement,
+  alert: ArrivalAlert,
+  width: number,
+  height: number,
+) {
+  const paint = themePaint();
+  const copy = arrivalCopy(alert);
+  const x = 28;
+  const maxTextW = width - 48;
+  ctx.fillStyle = paint.bar;
+  ctx.fillRect(12, 16, 3, height - 32);
+  ctx.save();
+  ctx.shadowColor = "rgba(0, 0, 0, 0.9)";
+  ctx.shadowBlur = 8;
+  ctx.fillStyle = paint.title;
+  drawFittedText(ctx, copy.kind, x, height * 0.2, maxTextW, 14, { family: paint.font, align: "left" });
+  ctx.fillStyle = paint.name;
+  drawFittedText(ctx, copy.title, x, height * 0.46, maxTextW, Math.max(24, Math.round(height * 0.2)), {
+    maxLines: 2,
+    maxHeight: height * 0.36,
+    family: paint.font,
+    align: "left",
+  });
+  ctx.fillStyle = paint.amber;
+  drawFittedText(ctx, copy.place, x, height * 0.7, maxTextW, 16, { family: paint.font, align: "left" });
+  ctx.fillStyle = paint.muted;
+  drawFittedText(ctx, copy.path, x, height * 0.86, maxTextW, 13, { weight: 500, family: paint.font, align: "left" });
   ctx.restore();
   return canvas;
 }
@@ -158,11 +264,17 @@ async function show(alert: ArrivalAlert) {
   const settings = await api.getSettings().catch(() => null);
   setLang(normalizeLang(settings?.ui_language));
   applyTheme(settings?.ui_theme);
-  const width = Math.max(480, settings?.arrival_panel_width ?? window.innerWidth);
-  const height = Math.max(160, settings?.arrival_panel_height ?? window.innerHeight);
+  const style = previewStyle === "holo" || previewStyle === "banner" || previewStyle === "panel" || previewStyle === "nav"
+    ? previewStyle
+    : settings?.arrival_alert_style === "holo" || settings?.arrival_alert_style === "banner" || settings?.arrival_alert_style === "nav"
+      ? settings.arrival_alert_style
+      : "panel";
+  const width = style === "nav" ? 520 : Math.max(480, settings?.arrival_panel_width ?? window.innerWidth);
+  const rawHeight = Math.max(style === "banner" ? 120 : 160, settings?.arrival_panel_height ?? window.innerHeight);
+  const height = style === "banner" ? Math.min(rawHeight, 168) : style === "nav" ? Math.min(Math.max(rawHeight, 160), 220) : rawHeight;
   root.innerHTML = `<canvas id="mosaic" width="${width}" height="${height}"></canvas>`;
   const canvas = document.querySelector("#mosaic") as HTMLCanvasElement;
-  const source = drawPanel(alert, width, height);
+  const source = drawPanel(alert, width, height, style);
   await animate(canvas, source, 36, 1, 0.2, 1, 900);
   await holdWithFx(canvas, source, preview || hudEditing() ? 20000 : 3200, "cyan", (id) => {
     raf = id;
@@ -174,8 +286,10 @@ async function show(alert: ArrivalAlert) {
 
 const previewParams = new URLSearchParams(location.search);
 const preview = previewParams.get("preview");
+const previewStyle = previewParams.get("style");
 if (preview) {
-  document.body.style.background = "#071018";
+  document.body.classList.add("preview");
+  if (previewStyle) document.body.classList.add(`preview-${previewStyle}`);
   show({
     kind: previewParams.get("kind") || "station",
     kind_zh: "空间站",

@@ -32,6 +32,8 @@ pub struct WatchState {
     threat_pending: BTreeMap<String, (String, std::time::Instant)>,
     threat_spoken: BTreeMap<String, String>,
     shield_quiet_until: Option<std::time::Instant>,
+    transit_quiet_until: Option<std::time::Instant>,
+    radar_clear_since: Option<std::time::Instant>,
     master_ready_pending: bool,
 }
 
@@ -184,7 +186,8 @@ impl WatchState {
         let current = current_threats(snapshot);
         let now = std::time::Instant::now();
         self.note_shield_state(snapshot, now);
-        let quiet = quantum_prep(snapshot);
+        self.note_transit_state(snapshot, now);
+        let quiet = quantum_prep(snapshot) || self.transit_quiet(now);
         let mut alerts = Vec::new();
         for (id, level) in current {
             let pending = self
@@ -196,8 +199,14 @@ impl WatchState {
             }
             let active = level == "major" || level == "minor" || (id == "crime_stat" && level.parse::<u32>().unwrap_or(0) > 0);
             if !active {
+                if id == "ann_radr" && !self.radar_cleared(now) {
+                    continue;
+                }
                 self.threat_spoken.remove(&id);
                 continue;
+            }
+            if id == "ann_radr" {
+                self.radar_clear_since = None;
             }
             if quiet && !matches!(id.as_str(), "ann_misl" | "ann_hit" | "ann_prox") {
                 continue;
@@ -246,6 +255,24 @@ pub fn nav_or_quantum(snapshot: &Snapshot) -> bool {
     let mode = field_text(snapshot, "master_mode").to_ascii_uppercase();
     mode == "NAV" || mode == "NAVIGATION" || quantum_prep(snapshot)
 }
+
+fn in_jump_transit(snapshot: &Snapshot) -> bool {
+    if quantum_prep(snapshot) {
+        return true;
+    }
+    let path = snapshot.location_path.to_ascii_lowercase();
+    if path.contains("jump") || path.contains("jumppoint") {
+        return true;
+    }
+    snapshot.location_hops.iter().any(|hop| {
+        let id = hop.id.to_ascii_lowercase();
+        let name = hop.name.to_ascii_lowercase();
+        id.contains("jump") || name.contains("jump")
+    })
+}
+
+const TRANSIT_QUIET: std::time::Duration = std::time::Duration::from_secs(8);
+const RADAR_CLEAR: std::time::Duration = std::time::Duration::from_secs(3);
 
 pub fn shields_offline(snapshot: &Snapshot) -> bool {
     if nav_or_quantum(snapshot) {
@@ -322,6 +349,16 @@ fn weapons_all_ready(snapshot: &Snapshot) -> bool {
     }
 }
 
+fn idris_spinal_reports_unready(snapshot: &Snapshot) -> bool {
+    // Idris pilot seats expose the spinal electromagnetic cannon. Telemetry
+    // keeps that gun at ready_to_fire=false even while it can fire with gear
+    // down, while parked, and on a single click. The MINOR lamp follows that
+    // flag, so it is the resting report for this hull, not a weapon fault.
+    field_text(snapshot, "veh_class")
+        .to_ascii_uppercase()
+        .contains("IDRIS")
+}
+
 fn annunciator_level(snapshot: &Snapshot, id: &str) -> String {
     threat_level(&field_text(snapshot, id))
 }
@@ -332,12 +369,15 @@ fn suppressed_in_nav(id: &str, snapshot: &Snapshot) -> bool {
     }
     match id {
         // Live ships keep WPN on MINOR while every gun is ready. That lamp is
-        // the armed resting state, not a weapon fault. MAJOR still alerts, and
-        // MINOR still alerts when some weapons are not ready.
+        // the armed resting state, not a weapon fault. Idris spinal cannons
+        // also keep MINOR while telemetry reports the gun unready, even though
+        // the pilot can still fire. MAJOR still alerts, and MINOR still alerts
+        // on other hulls when some weapons are not ready.
         "ann_wpn" => {
             nav_or_quantum(snapshot)
                 || power_off(snapshot, "pwr_weapons")
-                || (annunciator_level(snapshot, "ann_wpn") == "minor" && weapons_all_ready(snapshot))
+                || (annunciator_level(snapshot, "ann_wpn") == "minor"
+                    && (weapons_all_ready(snapshot) || idris_spinal_reports_unready(snapshot)))
         }
         // Quantum spool, align, travel and cooldown lock translation. The game
         // reports that lock as THR MAJOR. Real thruster damage stays MINOR.
@@ -357,23 +397,31 @@ fn suppressed_in_nav(id: &str, snapshot: &Snapshot) -> bool {
                 || power_off(snapshot, "pwr_shield_emitters")
                 || (annunciator_level(snapshot, "ann_shld") == "minor" && shields_nominal(snapshot))
         }
+        // Jump tunnels and quantum travel often flicker the radar lamp, or
+        // drop the vehicle frame so the lamp reads as off and then returns.
+        // Minor paint during that transit is not a fresh scan. A fire-control
+        // lock still alerts.
+        "ann_radr" => {
+            in_jump_transit(snapshot) && annunciator_level(snapshot, "ann_radr") == "minor"
+        }
         _ => false,
     }
 }
 
 pub fn active_threats(snapshot: &Snapshot) -> Vec<ThreatAlert> {
-    collect_threats(snapshot, false)
+    collect_threats(snapshot, false, false)
 }
 
 impl WatchState {
     pub fn visible_threats(&mut self, snapshot: &Snapshot) -> Vec<ThreatAlert> {
         let now = std::time::Instant::now();
         self.note_shield_state(snapshot, now);
+        self.note_transit_state(snapshot, now);
         let quiet = self
             .shield_quiet_until
             .map(|until| now < until)
             .unwrap_or(false);
-        collect_threats(snapshot, quiet)
+        collect_threats(snapshot, quiet, self.transit_quiet(now))
     }
 
     fn note_shield_state(&mut self, snapshot: &Snapshot, now: std::time::Instant) {
@@ -381,12 +429,32 @@ impl WatchState {
             self.shield_quiet_until = Some(now + std::time::Duration::from_secs(8));
         }
     }
+
+    fn note_transit_state(&mut self, snapshot: &Snapshot, now: std::time::Instant) {
+        if in_jump_transit(snapshot) {
+            self.transit_quiet_until = Some(now + TRANSIT_QUIET);
+        }
+    }
+
+    fn transit_quiet(&self, now: std::time::Instant) -> bool {
+        self.transit_quiet_until
+            .map(|until| now < until)
+            .unwrap_or(false)
+    }
+
+    fn radar_cleared(&mut self, now: std::time::Instant) -> bool {
+        let since = *self.radar_clear_since.get_or_insert(now);
+        now.duration_since(since) >= RADAR_CLEAR
+    }
 }
 
-fn collect_threats(snapshot: &Snapshot, shield_quiet: bool) -> Vec<ThreatAlert> {
+fn collect_threats(snapshot: &Snapshot, shield_quiet: bool, transit_quiet: bool) -> Vec<ThreatAlert> {
     let mut alerts = Vec::new();
     for (id, level) in current_threats(snapshot) {
         if suppressed_in_nav(&id, snapshot) || (shield_quiet && shield_alert_id(&id)) {
+            continue;
+        }
+        if transit_quiet && id == "ann_radr" && level == "minor" {
             continue;
         }
         if id == "crime_stat" {
@@ -820,6 +888,43 @@ mod tests {
     }
 
     #[test]
+    fn quantum_travel_hides_radar_paint() {
+        let mut snapshot = with_text("ann_radr", "MINOR ON");
+        insert_text(&mut snapshot, "qt_state", "TRAVELING");
+        let alerts = active_threats(&snapshot);
+        assert!(alerts.iter().all(|item| item.id != "ann_radr"));
+    }
+
+    #[test]
+    fn quantum_travel_still_reports_radar_lock() {
+        let mut snapshot = with_text("ann_radr", "MAJOR ON");
+        insert_text(&mut snapshot, "qt_state", "TRAVELING");
+        let alerts = active_threats(&snapshot);
+        assert!(alerts.iter().any(|item| item.id == "ann_radr" && item.level == "major"));
+    }
+
+    #[test]
+    fn jump_exit_holds_radar_paint_quiet() {
+        let mut watch = WatchState::default();
+        let mut travel = with_text("ann_radr", "MINOR ON");
+        insert_text(&mut travel, "qt_state", "TRAVELING");
+        assert!(watch.visible_threats(&travel).iter().all(|item| item.id != "ann_radr"));
+        let mut exit = with_text("ann_radr", "MINOR ON");
+        insert_text(&mut exit, "qt_state", "IDLE");
+        insert_text(&mut exit, "master_mode", "SCM");
+        assert!(watch.visible_threats(&exit).iter().all(|item| item.id != "ann_radr"));
+    }
+
+    #[test]
+    fn scm_radar_paint_still_alerts() {
+        let mut snapshot = with_text("ann_radr", "MINOR ON");
+        insert_text(&mut snapshot, "qt_state", "IDLE");
+        insert_text(&mut snapshot, "master_mode", "SCM");
+        let alerts = active_threats(&snapshot);
+        assert!(alerts.iter().any(|item| item.id == "ann_radr" && item.level == "minor"));
+    }
+
+    #[test]
     fn radar_lock_uses_lock_wording() {
         let mut snapshot = Snapshot::default();
         snapshot.by_id.insert(
@@ -975,6 +1080,32 @@ mod tests {
         let mut snapshot = with_text("ann_wpn", "MAJOR ON");
         insert_text(&mut snapshot, "master_mode", "SCM");
         insert_text(&mut snapshot, "pwr_weapons", "ON");
+        let alerts = active_threats(&snapshot);
+        assert!(alerts.iter().any(|item| item.id == "ann_wpn" && item.level == "major"));
+    }
+
+    #[test]
+    fn idris_spinal_minor_is_not_a_fault_popup() {
+        let mut snapshot = with_text("ann_wpn", "MINOR ON");
+        insert_text(&mut snapshot, "master_mode", "SCM");
+        insert_text(&mut snapshot, "pwr_weapons", "ON");
+        insert_text(&mut snapshot, "veh_class", "AEGS_Idris_M");
+        insert_text(&mut snapshot, "gear", "DEPLOYED");
+        insert_text(&mut snapshot, "is_landed", "LND");
+        insert_number(&mut snapshot, "wpn_ready_count", 0.0);
+        insert_number(&mut snapshot, "wpn_total_count", 1.0);
+        let alerts = active_threats(&snapshot);
+        assert!(alerts.iter().all(|item| item.id != "ann_wpn"));
+    }
+
+    #[test]
+    fn idris_weapon_major_still_alerts() {
+        let mut snapshot = with_text("ann_wpn", "MAJOR ON");
+        insert_text(&mut snapshot, "master_mode", "SCM");
+        insert_text(&mut snapshot, "pwr_weapons", "ON");
+        insert_text(&mut snapshot, "veh_class", "AEGS_Idris_M");
+        insert_number(&mut snapshot, "wpn_ready_count", 0.0);
+        insert_number(&mut snapshot, "wpn_total_count", 1.0);
         let alerts = active_threats(&snapshot);
         assert!(alerts.iter().any(|item| item.id == "ann_wpn" && item.level == "major"));
     }

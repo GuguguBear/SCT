@@ -14,6 +14,7 @@ mod flight;
 mod threshold;
 mod diet;
 mod board;
+mod hotkey_hook;
 
 use crate::ai::{ChatMessage, ChatResult, PendingAction};
 use crate::location::{ArrivalAlert, ArrivalTracker};
@@ -453,7 +454,10 @@ async fn hide_favorites_menu_window(app: &AppHandle) {
     }
 }
 
-async fn toggle_favorites_menu(app: &AppHandle) -> Result<(), String> {
+pub(crate) async fn toggle_favorites_menu(app: &AppHandle) -> Result<(), String> {
+    if !hotkey_hook::should_fire() {
+        return Ok(());
+    }
     create_wheel(app)?;
     let Some(window) = app.get_webview_window("wheel") else {
         return Err("err.window".into());
@@ -493,6 +497,7 @@ async fn sync_favorites_hotkey(app: &AppHandle) {
         let hotkey = app.state::<AppState>().settings.lock().await.favorites_hotkey.clone();
         let _ = app.global_shortcut().unregister_all();
         let shortcut = shortcut_from_setting(&hotkey);
+        hotkey_hook::set_combo(&hotkey);
         let handle = app.clone();
         let _ = app.global_shortcut().on_shortcut(shortcut.as_str(), move |_app, _shortcut, event| {
             if event.state == ShortcutState::Pressed {
@@ -670,7 +675,11 @@ async fn start_hud_layout(app: AppHandle) -> Result<(), String> {
                 "threat" => place_window(&window, 780.0, 420.0, true)?,
                 "diet" => place_window_left(&window, 420.0, 220.0)?,
                 "door" => place_window_lower(&window, 760.0, 200.0)?,
-                "board" | "arrival" => place_window(&window, 920.0, 280.0, false)?,
+                "board" => place_window(&window, 920.0, 280.0, false)?,
+                "arrival" => {
+                    let settings = app.state::<AppState>().settings.lock().await.clone();
+                    place_arrival_window(&window, &settings)?;
+                }
                 _ => {}
             }
         }
@@ -868,6 +877,28 @@ fn create_threat(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+fn place_arrival_window(window: &WebviewWindow, settings: &Settings) -> Result<(), String> {
+    let banner = settings.arrival_alert_style == "banner";
+    let nav = settings.arrival_alert_style == "nav";
+    let height = if banner {
+        (settings.arrival_panel_height as f64).clamp(120.0, 168.0)
+    } else if nav {
+        (settings.arrival_panel_height as f64).clamp(160.0, 220.0)
+    } else {
+        settings.arrival_panel_height as f64
+    };
+    if nav {
+        place_window_left(window, 520.0, height)
+    } else {
+        place_window(
+            window,
+            settings.arrival_panel_width as f64,
+            height,
+            banner,
+        )
+    }
+}
+
 fn place_window(window: &WebviewWindow, width: f64, height: f64, top: bool) -> Result<(), String> {
     let _ = window.set_fullscreen(false);
     window
@@ -955,12 +986,7 @@ pub async fn show_arrival(app: &AppHandle, mut alert: ArrivalAlert, speak: bool)
     let Some(window) = app.get_webview_window("arrival") else {
         return Err("err.window".into());
     };
-    place_window(
-        &window,
-        settings.arrival_panel_width as f64,
-        settings.arrival_panel_height as f64,
-        false,
-    )?;
+    place_arrival_window(&window, &settings)?;
     let _ = apply_saved_hud_pos(&app, &window).await;
     window
         .set_ignore_cursor_events(!hud_editing(&app))
@@ -1267,6 +1293,7 @@ pub fn run() {
                 .plugin(tauri_plugin_global_shortcut::Builder::new().build())?;
             create_overlay(app.handle())?;
             create_wheel(app.handle())?;
+            hotkey_hook::install(app.handle().clone());
             let hotkey_handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 sync_favorites_hotkey(&hotkey_handle).await;

@@ -7,6 +7,7 @@ export type FitTextOptions = {
   maxHeight?: number;
   weight?: number | string;
   family?: string;
+  align?: CanvasTextAlign;
 };
 
 export type FittedText = {
@@ -174,7 +175,7 @@ export function drawFittedText(
   const gap = lineHeight(fitted.size);
   const firstY = centerY - ((fitted.lines.length - 1) * gap) / 2;
   setFont(ctx, fitted.size, weight, family);
-  ctx.textAlign = "center";
+  ctx.textAlign = options.align ?? "center";
   fitted.lines.forEach((line, index) => {
     ctx.fillText(line, x, firstY + index * gap);
   });
