@@ -51,7 +51,19 @@ function Publish-ReleaseAssets([string]$Repo, [string]$Tag, [string]$Title, [str
 }
 
 function Assert-PublishedChannel([string]$Repo, [string]$Version) {
-    $uploaded = Invoke-RestMethod "https://github.com/$Repo/releases/latest/download/latest.json"
+    $uploaded = $null
+    for ($attempt = 1; $attempt -le 8; $attempt++) {
+        try {
+            $uploaded = Invoke-RestMethod "https://github.com/$Repo/releases/latest/download/latest.json"
+            if ([string]$uploaded.version -eq $Version) { break }
+        } catch {
+            $uploaded = $null
+        }
+        Start-Sleep -Seconds 3
+    }
+    if (-not $uploaded) {
+        throw "$Repo 更新通道暂时读不到 latest.json。"
+    }
     if ([string]$uploaded.version -ne $Version) {
         throw "$Repo 更新通道版本仍是 $($uploaded.version)，不是 $Version。旧程序不会更新。"
     }
