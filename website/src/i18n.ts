@@ -25,6 +25,7 @@ export type Copy = {
   kicker: string;
   heroTitle: string;
   heroLead: string;
+  heroReel: string;
   download: string;
   github: string;
   releases: string;
@@ -80,6 +81,7 @@ const zhCN: Copy = {
   kicker: "非官方工具",
   heroTitle: "把舰桥仪表带到你眼前",
   heroLead: "SCT 读取 RSI 向第三方开放的本机遥测，显示飞行、舰船与任务状态，并提供覆盖层、分级告警、语音播报和局域网平板控制。任何舰船动作都只在你点击或确认后发出。",
+  heroReel: "软件使用画面会在这里循环播放。",
   download: "下载 Windows 版",
   github: "GitHub 仓库",
   releases: "更新通道",
@@ -176,6 +178,7 @@ const zhTW: Copy = {
   langLabel: "語言",
   heroTitle: "把艦橋儀表帶到你眼前",
   heroLead: "SCT 讀取 RSI 向第三方開放的本機遙測，顯示飛行、艦船與任務狀態，並提供覆蓋層、分級告警、語音播報和區域網路平板控制。任何艦船動作都只在你點擊或確認後發出。",
+  heroReel: "軟體使用畫面會在這裡循環播放。",
   download: "下載 Windows 版",
   github: "GitHub 倉庫",
   releases: "更新通道",
@@ -273,6 +276,7 @@ const en: Copy = {
   kicker: "UNOFFICIAL TOOL",
   heroTitle: "Keep the ship instruments in view",
   heroLead: "SCT reads the local telemetry interface RSI publishes for third parties. It shows flight, ship, and contract state, with an overlay, tiered alerts, spoken callouts, and optional tablet control on your local network. Ship actions are sent only after you click or confirm them.",
+  heroReel: "Usage footage will loop here.",
   download: "Download for Windows",
   github: "GitHub repository",
   releases: "Update channel",
@@ -369,6 +373,7 @@ const de: Copy = {
   langLabel: "Sprache",
   heroTitle: "Die Brückeninstrumente im Blick",
   heroLead: "SCT liest die lokale Telemetrie-Schnittstelle, die RSI Dritten bereitstellt. Es zeigt Flug-, Schiff- und Auftragsstatus, mit Overlay, abgestuften Warnungen, Sprachansagen und optionaler Tablet-Steuerung im lokalen Netz. Schiffsaktionen werden erst nach Klick oder Bestätigung gesendet.",
+  heroReel: "Hier läuft die Bedienung später in Schleife.",
   download: "Für Windows herunterladen",
   github: "GitHub-Repository",
   releases: "Update-Kanal",
@@ -464,6 +469,7 @@ const ko: Copy = {
   langLabel: "언어",
   heroTitle: "함교 계기를 눈앞으로",
   heroLead: "SCT는 RSI가 서드파티에 공개한 로컬 텔레메트리를 읽습니다. 비행, 함선, 계약 상태를 보여 주고, 오버레이, 단계별 경고, 음성 안내, 같은 로컬 네트워크의 태블릿 제어를 제공합니다. 함선 동작은 클릭하거나 확인한 뒤에만 전송됩니다.",
+  heroReel: "프로그램 사용 장면이 여기에서 반복 재생됩니다.",
   download: "Windows 다운로드",
   github: "GitHub 저장소",
   releases: "업데이트 채널",
@@ -559,6 +565,7 @@ const ja: Copy = {
   langLabel: "言語",
   heroTitle: "艦橋の計器を手元へ",
   heroLead: "SCT は RSI が第三者向けに公開しているローカルテレメトリを読み取ります。飛行、艦船、契約の状態を表示し、オーバーレイ、段階的な警告、音声案内、同一 LAN のタブレット操作に対応します。艦船操作はクリックまたは確認の後にだけ送信されます。",
+  heroReel: "操作の様子を、ここで繰り返し再生します。",
   download: "Windows 版をダウンロード",
   github: "GitHub リポジトリ",
   releases: "更新チャンネル",

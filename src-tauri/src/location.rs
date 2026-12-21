@@ -68,27 +68,44 @@ pub fn hops_from(frame_or_empty: Option<&TelemetryStreamResponse>) -> Vec<Locati
         .unwrap_or_default()
 }
 
+pub fn arrival_kinds() -> &'static [&'static str] {
+    &["system", "star", "planet", "moon", "city", "station", "jump", "poi"]
+}
+
 pub fn classify(name: &str, id: &str) -> Option<(&'static str, &'static str, &'static str)> {
-    let key = format!("{} {}", name, id).to_ascii_lowercase();
-    if is_city(&key) {
-        Some(("city", "主城", "CITY"))
-    } else if is_station(&key) {
-        Some(("station", "空间站", "STATION"))
-    } else if is_poi(&key) {
-        Some(("poi", "兴趣点", "POINT OF INTEREST"))
+    let id_key = id.trim();
+    if id_key.is_empty() && name.trim().is_empty() {
+        return None;
+    }
+    if is_system(name, id) {
+        Some(("system", "星系", "SYSTEM"))
+    } else if is_star(name, id) {
+        Some(("star", "恒星", "STAR"))
+    } else if is_moon(name, id) {
+        Some(("moon", "卫星", "MOON"))
+    } else if is_planet(name, id) {
+        Some(("planet", "行星", "PLANET"))
     } else {
-        None
+        let key = place_key(name, id);
+        if is_city(&key) {
+            Some(("city", "主城", "CITY"))
+        } else if is_station(&key) {
+            Some(("station", "空间站", "STATION"))
+        } else if is_jump(&key) {
+            Some(("jump", "跳点", "JUMP POINT"))
+        } else {
+            Some(("poi", "兴趣点", "POINT OF INTEREST"))
+        }
     }
 }
 
 pub fn arrival_from(hops: &[LocationHop]) -> Option<ArrivalAlert> {
     let last = hops.last()?;
     let (kind, kind_zh, kind_en) = classify(&last.name, &last.id)?;
-    let name_zh = chinese_name(&last.name, &last.id);
-    let name_en = last.name.clone();
+    let (name_zh, name_en) = place_names(&last.name, &last.id);
     let path = hops
         .iter()
-        .map(|hop| hop.name.as_str())
+        .map(|hop| path_name(&hop.name))
         .collect::<Vec<_>>()
         .join(" / ");
     Some(ArrivalAlert {
@@ -105,6 +122,154 @@ pub fn arrival_from(hops: &[LocationHop]) -> Option<ArrivalAlert> {
     })
 }
 
+fn place_key(name: &str, id: &str) -> String {
+    let (zh, en) = split_place_name(name);
+    format!("{zh} {en} {id}").to_ascii_lowercase()
+}
+
+fn path_name(name: &str) -> String {
+    name.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn place_names(name: &str, id: &str) -> (String, String) {
+    let (zh, en) = split_place_name(name);
+    let name_zh = if has_cjk(&zh) {
+        zh
+    } else {
+        known_chinese(&en, id).unwrap_or(zh)
+    };
+    (name_zh, en)
+}
+
+fn split_place_name(name: &str) -> (String, String) {
+    let trimmed = name.trim();
+    if let Some((left, right)) = trimmed.split_once('\n') {
+        let left = left.trim();
+        let right = right.trim();
+        if has_cjk(left) && !right.is_empty() {
+            return (left.to_owned(), right.to_owned());
+        }
+        if has_cjk(right) && !left.is_empty() {
+            return (right.to_owned(), left.to_owned());
+        }
+    }
+    if let Some((zh, en)) = split_mixed_line(trimmed) {
+        return (zh, en);
+    }
+    (trimmed.to_owned(), trimmed.to_owned())
+}
+
+fn split_mixed_line(name: &str) -> Option<(String, String)> {
+    if !has_cjk(name) {
+        return None;
+    }
+    let chars: Vec<char> = name.chars().collect();
+    let mut seen_cjk = false;
+    let mut index = 0;
+    while index < chars.len() {
+        let ch = chars[index];
+        if is_cjk(ch) {
+            seen_cjk = true;
+            index += 1;
+            continue;
+        }
+        if seen_cjk && ch.is_ascii_alphabetic() {
+            let rest: String = chars[index..].iter().collect();
+            let first = rest.split_whitespace().next().unwrap_or("");
+            let words = rest.split_whitespace().count();
+            if words >= 2 && first.chars().all(|item| item.is_ascii_alphabetic()) {
+                let zh = chars[..index].iter().collect::<String>().trim().to_owned();
+                let en = rest.trim().to_owned();
+                if !zh.is_empty() && !en.is_empty() {
+                    return Some((zh, en));
+                }
+            }
+        }
+        index += 1;
+    }
+    None
+}
+
+fn has_cjk(text: &str) -> bool {
+    text.chars().any(is_cjk)
+}
+
+fn is_cjk(ch: char) -> bool {
+    ('\u{4e00}'..='\u{9fff}').contains(&ch)
+}
+
+fn place_token(name: &str, id: &str) -> (String, String) {
+    let (_, en) = split_place_name(name);
+    (id.trim().to_ascii_lowercase(), en.to_ascii_lowercase())
+}
+
+fn is_system(name: &str, id: &str) -> bool {
+    let (id_key, name_key) = place_token(name, id);
+    id_key.ends_with("solarsystem")
+        || matches!(id_key.as_str(), "stanton" | "pyro" | "nyx")
+        || matches!(name_key.as_str(), "stanton" | "pyro" | "nyx" | "stanton system" | "pyro system" | "nyx system")
+}
+
+fn is_star(name: &str, id: &str) -> bool {
+    let (id_key, name_key) = place_token(name, id);
+    id_key.ends_with("star") || name_key.ends_with(" star")
+}
+
+fn is_moon(name: &str, id: &str) -> bool {
+    let (id_key, name_key) = place_token(name, id);
+    body_id_kind(&id_key) == Some("moon")
+        || matches!(
+            name_key.as_str(),
+            "daymar" | "yela" | "cellin" | "wala" | "lyria" | "arial" | "aberdeen" | "magda" | "ita"
+                | "calliope" | "clio" | "euterpe" | "delamar"
+        )
+        || name_key.contains("(daymar)")
+        || name_key.contains("(yela)")
+        || name_key.contains("(cellin)")
+}
+
+fn is_planet(name: &str, id: &str) -> bool {
+    let (id_key, name_key) = place_token(name, id);
+    body_id_kind(&id_key) == Some("planet")
+        || matches!(
+            name_key.as_str(),
+            "crusader" | "hurston" | "arccorp" | "microtech"
+        )
+        || name_key.contains("(crusader)")
+        || name_key.contains("(hurston)")
+        || name_key.contains("(arccorp)")
+        || name_key.contains("(microtech)")
+}
+
+fn body_id_kind(id: &str) -> Option<&'static str> {
+    let mut chars = id.chars().peekable();
+    let mut letters = 0usize;
+    while chars.peek().is_some_and(|ch| ch.is_ascii_alphabetic()) {
+        chars.next();
+        letters += 1;
+    }
+    let prefix: String = id.chars().take(letters).collect();
+    if !matches!(prefix.as_str(), "stanton" | "pyro" | "nyx") {
+        return None;
+    }
+    let mut digits = 0usize;
+    while chars.peek().is_some_and(|ch| ch.is_ascii_digit()) {
+        chars.next();
+        digits += 1;
+    }
+    if digits == 0 {
+        return None;
+    }
+    let rest: String = chars.collect();
+    if rest.is_empty() {
+        Some("planet")
+    } else if rest.len() == 1 && rest.chars().all(|ch| ch.is_ascii_alphabetic()) {
+        Some("moon")
+    } else {
+        None
+    }
+}
+
 fn is_city(key: &str) -> bool {
     const CITIES: &[&str] = &[
         "orison",
@@ -115,6 +280,10 @@ fn is_city(key: &str) -> bool {
         "newbabbage",
     ];
     CITIES.iter().any(|city| key.contains(city))
+}
+
+fn is_jump(key: &str) -> bool {
+    key.contains("jump point") || key.contains("jumppoint") || key.contains("jump gate")
 }
 
 fn is_station(key: &str) -> bool {
@@ -141,33 +310,7 @@ fn is_station(key: &str) -> bool {
     HINTS.iter().any(|hint| key.contains(hint))
 }
 
-fn is_poi(key: &str) -> bool {
-    const HINTS: &[&str] = &[
-        "outpost",
-        "hdms",
-        "hdsf",
-        "shubin",
-        "rayari",
-        "cave",
-        "wreck",
-        "derelict",
-        "jumptown",
-        "kareah",
-        "security post",
-        "mining",
-        "data center",
-        "farm",
-        "aid shelter",
-        "orphanage",
-        "spk",
-        "depot",
-        "settlement",
-        "point of interest",
-    ];
-    HINTS.iter().any(|hint| key.contains(hint))
-}
-
-fn chinese_name(name: &str, id: &str) -> String {
+fn known_chinese(name: &str, id: &str) -> Option<String> {
     let key = format!("{} {}", name, id).to_ascii_lowercase();
     const MAP: &[(&str, &str)] = &[
         ("orison", "奥里森"),
@@ -180,19 +323,12 @@ fn chinese_name(name: &str, id: &str) -> String {
         ("baijini point", "拜基尼点"),
         ("seraphim", "六翼天使空间站"),
         ("grim hex", "格林 HEX"),
-        ("stanton", "斯坦顿"),
-        ("crusader", "十字军"),
-        ("hurston", "赫斯顿"),
-        ("arccorp", "弧光集团"),
-        ("microtech", "微科星"),
         ("hdms-anderson", "安德森前哨"),
+        ("hdms anderson", "安德森前哨"),
     ];
-    for (needle, zh) in MAP {
-        if key.contains(needle) {
-            return (*zh).into();
-        }
-    }
-    name.to_owned()
+    MAP.iter()
+        .find(|(needle, _)| key.contains(needle))
+        .map(|(_, zh)| (*zh).to_owned())
 }
 
 #[cfg(test)]
@@ -204,7 +340,58 @@ mod tests {
         assert_eq!(classify("Orison", "orison").unwrap().0, "city");
         assert_eq!(classify("Port Olisar", "port_olisar").unwrap().0, "station");
         assert_eq!(classify("HDMS-Anderson", "hdms_anderson").unwrap().0, "poi");
-        assert!(classify("Crusader", "crusader").is_none());
+        assert_eq!(classify("Kudre Ore Mine", "Stanton2b_KudreOre").unwrap().0, "poi");
+        assert_eq!(classify("Crusader", "crusader").unwrap().0, "planet");
+        assert_eq!(classify("戴玛尔 (Daymar)", "Stanton2b").unwrap().0, "moon");
+        assert_eq!(classify("斯坦顿星系", "StantonSolarSystem").unwrap().0, "system");
+        assert_eq!(classify("斯坦顿 (Stanton)", "StantonStar").unwrap().0, "star");
+        assert_eq!(classify("Stanton Jump Point", "jump_stanton_pyro").unwrap().0, "jump");
+    }
+
+    #[test]
+    fn mining_facility_keeps_its_own_name() {
+        let hops = vec![
+            LocationHop { id: "StantonSolarSystem".into(), name: "斯坦顿星系".into() },
+            LocationHop { id: "StantonStar".into(), name: "斯坦顿 (Stanton)".into() },
+            LocationHop { id: "Stanton2".into(), name: "十字军 (Crusader)".into() },
+            LocationHop { id: "Stanton2b".into(), name: "戴玛尔 (Daymar)".into() },
+            LocationHop {
+                id: "Stanton2b_ShubinMining_SCD1".into(),
+                name: "舒宾采矿设施 SCD-1\nShubin Mining Facility SCD-1".into(),
+            },
+        ];
+        let alert = arrival_from(&hops).expect("facility arrival");
+        assert_eq!(alert.kind, "poi");
+        assert_eq!(alert.name_zh, "舒宾采矿设施 SCD-1");
+        assert_eq!(alert.name_en, "Shubin Mining Facility SCD-1");
+        assert!(!alert.name_zh.contains("斯坦顿"));
+    }
+
+    #[test]
+    fn unknown_outpost_still_announces_with_game_name() {
+        let hops = vec![
+            LocationHop { id: "Stanton1".into(), name: "Hurston".into() },
+            LocationHop { id: "Stanton1_RayariAnvik".into(), name: "Rayari Anvik Research Outpost".into() },
+        ];
+        let alert = arrival_from(&hops).expect("outpost arrival");
+        assert_eq!(alert.kind, "poi");
+        assert_eq!(alert.name_en, "Rayari Anvik Research Outpost");
+    }
+
+    #[test]
+    fn planet_and_moon_hops_announce_their_own_kind() {
+        let planet = vec![
+            LocationHop { id: "StantonSolarSystem".into(), name: "Stanton System".into() },
+            LocationHop { id: "Stanton2".into(), name: "Crusader".into() },
+        ];
+        let moon = vec![
+            LocationHop { id: "StantonSolarSystem".into(), name: "Stanton System".into() },
+            LocationHop { id: "Stanton2".into(), name: "Crusader".into() },
+            LocationHop { id: "Stanton2b".into(), name: "Daymar".into() },
+        ];
+        assert_eq!(arrival_from(&planet).unwrap().kind, "planet");
+        assert_eq!(arrival_from(&moon).unwrap().kind, "moon");
+        assert_eq!(arrival_from(&moon).unwrap().name_en, "Daymar");
     }
 
     #[test]

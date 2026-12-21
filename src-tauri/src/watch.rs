@@ -24,6 +24,7 @@ pub struct WatchState {
     threat_pending: BTreeMap<String, (String, std::time::Instant)>,
     threat_spoken: BTreeMap<String, String>,
     shield_quiet_until: Option<std::time::Instant>,
+    master_ready_pending: bool,
 }
 
 impl WatchState {
@@ -100,13 +101,23 @@ impl WatchState {
             self.primed = true;
             return spoken;
         }
+        let mut master_announced = false;
         for spec in STATE_SPECS {
             let now = field_text(snapshot, spec.id);
             let before = self.fields.get(spec.id).cloned().unwrap_or_default();
             if skip_value(&now) || skip_value(&before) || now == before {
                 continue;
             }
-            if quantum_busy(snapshot) && spec.id != "qt_state" {
+            if quantum_prep(snapshot) && spec.id != "qt_state" {
+                continue;
+            }
+            if spec.id == "master_mode" || spec.id == "master_spooled" {
+                if let Some(line) = self.master_mode_line(snapshot, spec.id, &now, &speak) {
+                    if !master_announced {
+                        spoken.push(line);
+                        master_announced = true;
+                    }
+                }
                 continue;
             }
             if speak(spec.id) {
@@ -115,6 +126,29 @@ impl WatchState {
         }
         self.capture(snapshot);
         spoken
+    }
+
+    fn master_mode_line(
+        &mut self,
+        snapshot: &Snapshot,
+        id: &str,
+        now: &str,
+        speak: &impl Fn(&str) -> bool,
+    ) -> Option<(String, String)> {
+        if id == "master_mode" {
+            if master_ready(snapshot) {
+                self.master_ready_pending = false;
+                return speak("master_mode").then(|| master_ready_phrase(snapshot));
+            }
+            self.master_ready_pending = true;
+            return None;
+        }
+        if master_ready_value(now) {
+            let should_speak = speak("master_spooled") || (self.master_ready_pending && speak("master_mode"));
+            self.master_ready_pending = false;
+            return should_speak.then(|| master_ready_phrase(snapshot));
+        }
+        None
     }
 
     fn capture(&mut self, snapshot: &Snapshot) {
@@ -131,7 +165,7 @@ impl WatchState {
         let current = current_threats(snapshot);
         let now = std::time::Instant::now();
         self.note_shield_state(snapshot, now);
-        let quiet = quantum_busy(snapshot);
+        let quiet = quantum_prep(snapshot);
         let mut alerts = Vec::new();
         for (id, level) in current {
             let pending = self
@@ -177,9 +211,21 @@ pub fn quantum_busy(snapshot: &Snapshot) -> bool {
     state.contains("TRAVEL") || state.contains("ALIGN") || state.contains("COOLDOWN")
 }
 
+pub fn quantum_prep(snapshot: &Snapshot) -> bool {
+    if quantum_busy(snapshot) {
+        return true;
+    }
+    snapshot
+        .by_id
+        .get("qt_spool")
+        .and_then(|item| item.number)
+        .map(|value| value > 0.02)
+        .unwrap_or(false)
+}
+
 pub fn nav_or_quantum(snapshot: &Snapshot) -> bool {
     let mode = field_text(snapshot, "master_mode").to_ascii_uppercase();
-    mode == "NAV" || mode == "NAVIGATION" || quantum_busy(snapshot)
+    mode == "NAV" || mode == "NAVIGATION" || quantum_prep(snapshot)
 }
 
 pub fn shields_offline(snapshot: &Snapshot) -> bool {
@@ -200,13 +246,38 @@ fn power_off(snapshot: &Snapshot, id: &str) -> bool {
     field_text(snapshot, id).eq_ignore_ascii_case("OFF")
 }
 
+fn weapons_all_ready(snapshot: &Snapshot) -> bool {
+    let ready = snapshot.by_id.get("wpn_ready_count").and_then(|item| item.number);
+    let total = snapshot.by_id.get("wpn_total_count").and_then(|item| item.number);
+    match (ready, total) {
+        (Some(ready), Some(total)) if total > 0.0 => ready + f64::EPSILON >= total,
+        _ => true,
+    }
+}
+
+fn annunciator_level(snapshot: &Snapshot, id: &str) -> String {
+    threat_level(&field_text(snapshot, id))
+}
+
 fn suppressed_in_nav(id: &str, snapshot: &Snapshot) -> bool {
     if shield_alert_id(id) && shields_offline(snapshot) {
         return true;
     }
     match id {
-        "ann_wpn" => nav_or_quantum(snapshot) || power_off(snapshot, "pwr_weapons"),
-        "ann_thr" => power_off(snapshot, "pwr_engines"),
+        // Live ships keep WPN on MINOR while every gun is ready. That lamp is
+        // the armed resting state, not a weapon fault. MAJOR still alerts, and
+        // MINOR still alerts when some weapons are not ready.
+        "ann_wpn" => {
+            nav_or_quantum(snapshot)
+                || power_off(snapshot, "pwr_weapons")
+                || (annunciator_level(snapshot, "ann_wpn") == "minor" && weapons_all_ready(snapshot))
+        }
+        // Quantum spool, align, travel and cooldown lock translation. The game
+        // reports that lock as THR MAJOR. Real thruster damage stays MINOR.
+        "ann_thr" => {
+            power_off(snapshot, "pwr_engines")
+                || (quantum_prep(snapshot) && annunciator_level(snapshot, "ann_thr") == "major")
+        }
         "ann_cool" => power_off(snapshot, "pwr_coolers"),
         "ann_pwr" => power_off(snapshot, "pwr_plants"),
         "ann_shld" => power_off(snapshot, "pwr_shields"),
@@ -471,6 +542,23 @@ pub struct DoorAlert {
     pub detail_en: String,
 }
 
+fn master_ready(snapshot: &Snapshot) -> bool {
+    master_ready_value(&field_text(snapshot, "master_spooled"))
+}
+
+fn master_ready_value(value: &str) -> bool {
+    matches!(value.to_ascii_uppercase().as_str(), "READY" | "ON" | "TRUE")
+}
+
+fn master_ready_phrase(snapshot: &Snapshot) -> (String, String) {
+    match field_text(snapshot, "master_mode").to_ascii_uppercase().as_str() {
+        "SCM" => ("SCM 战斗模式就绪".into(), "SCM combat mode ready".into()),
+        "NAV" | "NAVIGATION" => ("NAV 巡航模式就绪".into(), "NAV cruise mode ready".into()),
+        "STEALTH" => ("STEALTH 隐身模式就绪".into(), "STEALTH stealth mode ready".into()),
+        _ => ("飞行主模式已就绪".into(), "Flight master mode ready".into()),
+    }
+}
+
 fn phrase(spec: &StateSpec, value: &str) -> (String, String) {
     match spec.id {
         "is_landed" => {
@@ -659,6 +747,113 @@ mod tests {
         assert!(alerts.iter().all(|item| !item.id.starts_with("shield") && item.id != "ann_shld"));
     }
 
+    fn with_text(id: &str, text: &str) -> Snapshot {
+        let mut snapshot = Snapshot::default();
+        snapshot.status = "connected".into();
+        snapshot.by_id.insert(
+            id.into(),
+            FieldReading {
+                id: id.into(),
+                label: id.into(),
+                long_label: id.into(),
+                text: text.into(),
+                number: None,
+                max: None,
+                group: "vehicle".into(),
+            },
+        );
+        snapshot
+    }
+
+    fn insert_text(snapshot: &mut Snapshot, id: &str, text: &str) {
+        snapshot.by_id.insert(
+            id.into(),
+            FieldReading {
+                id: id.into(),
+                label: id.into(),
+                long_label: id.into(),
+                text: text.into(),
+                number: None,
+                max: None,
+                group: "vehicle".into(),
+            },
+        );
+    }
+
+    #[test]
+    fn quantum_travel_hides_locked_thruster_major() {
+        let mut snapshot = with_text("ann_thr", "MAJOR ON");
+        insert_text(&mut snapshot, "qt_state", "TRAVELING");
+        insert_text(&mut snapshot, "pwr_engines", "ON");
+        let alerts = active_threats(&snapshot);
+        assert!(alerts.iter().all(|item| item.id != "ann_thr"));
+    }
+
+    #[test]
+    fn quantum_travel_still_reports_thruster_damage() {
+        let mut snapshot = with_text("ann_thr", "MINOR ON");
+        insert_text(&mut snapshot, "qt_state", "TRAVELING");
+        insert_text(&mut snapshot, "pwr_engines", "ON");
+        let alerts = active_threats(&snapshot);
+        assert!(alerts.iter().any(|item| item.id == "ann_thr" && item.level == "minor"));
+    }
+
+    #[test]
+    fn scm_thruster_major_still_alerts() {
+        let mut snapshot = with_text("ann_thr", "MAJOR ON");
+        insert_text(&mut snapshot, "qt_state", "IDLE");
+        insert_text(&mut snapshot, "master_mode", "SCM");
+        insert_text(&mut snapshot, "pwr_engines", "ON");
+        let alerts = active_threats(&snapshot);
+        assert!(alerts.iter().any(|item| item.id == "ann_thr" && item.level == "major"));
+    }
+
+    fn insert_number(snapshot: &mut Snapshot, id: &str, value: f64) {
+        snapshot.by_id.insert(
+            id.into(),
+            FieldReading {
+                id: id.into(),
+                label: id.into(),
+                long_label: id.into(),
+                text: format!("{value}"),
+                number: Some(value),
+                max: None,
+                group: "vehicle".into(),
+            },
+        );
+    }
+
+    #[test]
+    fn armed_weapon_minor_is_not_a_fault_popup() {
+        let mut snapshot = with_text("ann_wpn", "MINOR ON");
+        insert_text(&mut snapshot, "master_mode", "SCM");
+        insert_text(&mut snapshot, "pwr_weapons", "ON");
+        insert_number(&mut snapshot, "wpn_ready_count", 6.0);
+        insert_number(&mut snapshot, "wpn_total_count", 6.0);
+        let alerts = active_threats(&snapshot);
+        assert!(alerts.iter().all(|item| item.id != "ann_wpn"));
+    }
+
+    #[test]
+    fn weapon_minor_still_alerts_when_guns_are_not_ready() {
+        let mut snapshot = with_text("ann_wpn", "MINOR ON");
+        insert_text(&mut snapshot, "master_mode", "SCM");
+        insert_text(&mut snapshot, "pwr_weapons", "ON");
+        insert_number(&mut snapshot, "wpn_ready_count", 4.0);
+        insert_number(&mut snapshot, "wpn_total_count", 6.0);
+        let alerts = active_threats(&snapshot);
+        assert!(alerts.iter().any(|item| item.id == "ann_wpn" && item.level == "minor"));
+    }
+
+    #[test]
+    fn weapon_major_still_alerts_in_scm() {
+        let mut snapshot = with_text("ann_wpn", "MAJOR ON");
+        insert_text(&mut snapshot, "master_mode", "SCM");
+        insert_text(&mut snapshot, "pwr_weapons", "ON");
+        let alerts = active_threats(&snapshot);
+        assert!(alerts.iter().any(|item| item.id == "ann_wpn" && item.level == "major"));
+    }
+
     #[test]
     fn first_available_state_is_not_spoken() {
         let mut watch = WatchState::default();
@@ -683,6 +878,43 @@ mod tests {
         assert_eq!(spoken.len(), 1);
         snapshot.by_id.get_mut("gear").unwrap().text = "RETRACTED".into();
         assert!(watch.observe_states(&snapshot, |id| id != "gear").is_empty());
+    }
+
+    fn master_snapshot(mode: &str, spooled: &str) -> Snapshot {
+        let mut snapshot = Snapshot::default();
+        insert_text(&mut snapshot, "master_mode", mode);
+        insert_text(&mut snapshot, "master_spooled", spooled);
+        snapshot
+    }
+
+    #[test]
+    fn master_mode_ready_uses_the_current_flight_mode() {
+        let mut watch = WatchState::default();
+        let mut snapshot = master_snapshot("SCM", "READY");
+        assert!(watch.observe_states(&snapshot, |_| true).is_empty());
+        snapshot = master_snapshot("NAVIGATION", "SPOOLING");
+        assert!(watch.observe_states(&snapshot, |_| true).is_empty());
+        snapshot = master_snapshot("NAVIGATION", "READY");
+        let spoken = watch.observe_states(&snapshot, |_| true);
+        assert_eq!(spoken, vec![("NAV 巡航模式就绪".into(), "NAV cruise mode ready".into())]);
+        snapshot = master_snapshot("SCM", "SPOOLING");
+        assert!(watch.observe_states(&snapshot, |_| true).is_empty());
+        snapshot = master_snapshot("SCM", "READY");
+        let spoken = watch.observe_states(&snapshot, |_| true);
+        assert_eq!(spoken, vec![("SCM 战斗模式就绪".into(), "SCM combat mode ready".into())]);
+        snapshot = master_snapshot("STEALTH", "READY");
+        let spoken = watch.observe_states(&snapshot, |_| true);
+        assert_eq!(spoken, vec![("STEALTH 隐身模式就绪".into(), "STEALTH stealth mode ready".into())]);
+    }
+
+    #[test]
+    fn unknown_master_mode_ready_uses_generic_phrase() {
+        let mut watch = WatchState::default();
+        let mut snapshot = master_snapshot("SMP", "SPOOLING");
+        assert!(watch.observe_states(&snapshot, |_| true).is_empty());
+        snapshot = master_snapshot("SMP", "READY");
+        let spoken = watch.observe_states(&snapshot, |_| true);
+        assert_eq!(spoken, vec![("飞行主模式已就绪".into(), "Flight master mode ready".into())]);
     }
 
     fn door_snapshot(text: &str) -> Snapshot {

@@ -455,10 +455,18 @@
         }
       }
 
+      function shieldsQuiet() {
+        const mode = String(field("master_mode") || "").toUpperCase();
+        const qt = String(field("qt_state") || "").toUpperCase();
+        const spool = reading("qt_spool")?.number ?? 0;
+        return mode === "NAV" || mode === "NAVIGATION" || /TRAVEL|ALIGN|COOLDOWN/.test(qt) || spool > 0.02
+          || String(field("pwr_shields") || "").toUpperCase() === "OFF";
+      }
+
       function gauge(id, label) {
         const ratio = ratioOf(id);
         const filled = ratio == null ? 0 : Math.round(ratio * 12);
-        const tone = ratio == null ? "" : ratio <= 0.25 ? "crit" : ratio <= 0.5 ? "low" : "";
+        const tone = ratio == null || (id === "shields" && shieldsQuiet()) ? "" : ratio <= 0.25 ? "crit" : ratio <= 0.5 ? "low" : "";
         const segs = ratio == null ? "" : `<div class="seg ${tone}">${Array.from({ length: 12 }, (_, i) => `<i class="${i < filled ? "on" : ""}"></i>`).join("")}</div>`;
         return `<div class="gauge"><div class="k">${esc(label)}</div><div class="v">${esc(field(id))}</div>${segs}</div>`;
       }

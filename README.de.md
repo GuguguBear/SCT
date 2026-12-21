@@ -14,7 +14,6 @@ Anleitung: https://starcitizentools.app/de/guide
 
 SCT (StarCitizenTools) wurde von **GuguguBear** erstellt.
 
-- QQ-Gruppe: `1137174074`
 - Discord: https://discord.com/invite/nK3shTrhx4
 - Über uns: https://starcitizentools.app/de/about
 

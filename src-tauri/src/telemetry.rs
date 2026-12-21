@@ -196,7 +196,8 @@ async fn pump(app: AppHandle, receivers: stream::Receivers) {
 
         let settings = state.settings.lock().await.clone();
         if settings.arrival_alert_enabled {
-            let alert = arrival_from(&snapshot.location_hops);
+            let alert = arrival_from(&snapshot.location_hops)
+                .filter(|item| settings.arrival_kind_enabled(&item.kind));
             let location_id = snapshot.location_id.clone();
             let arrived = state
                 .arrivals

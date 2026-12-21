@@ -14,7 +14,6 @@ This project is unofficial and independent. It is neither endorsed nor supported
 
 SCT（StarCitizenTools）は **GuguguBear** が制作しています。
 
-- QQグループ: `1137174074`
 - Discord: https://discord.com/invite/nK3shTrhx4
 - このプロジェクトについて: https://starcitizentools.app/ja/about
 

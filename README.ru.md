@@ -14,7 +14,6 @@ SCT — неофициальная программа для Star Citizen на �
 
 SCT (StarCitizenTools) делает **GuguguBear**.
 
-- Группа QQ: `1137174074`
 - Discord: https://discord.com/invite/nK3shTrhx4
 - О проекте: https://starcitizentools.app/ru/about
 

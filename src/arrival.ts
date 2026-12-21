@@ -43,7 +43,7 @@ function drawPanel(alert: ArrivalAlert, width: number, height: number) {
   const enSize = Math.max(15, Math.round(height * 0.09));
   const pathSize = Math.max(12, Math.round(height * 0.055));
   const lang = getLang();
-  const kindKey = alert.kind === "city" || alert.kind === "station" || alert.kind === "poi" ? `arrival.${alert.kind}` : "arrival.title";
+  const kindKey = ["system", "star", "planet", "moon", "city", "station", "jump", "poi"].includes(alert.kind) ? `arrival.${alert.kind}` : "arrival.title";
   const place = lang.startsWith("zh") ? alert.name_zh || alert.name_en : alert.name_en || alert.name_zh;
   const maxTextW = panelW - 56;
 

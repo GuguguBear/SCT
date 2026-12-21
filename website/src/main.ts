@@ -144,6 +144,17 @@ function headerHtml() {
   `;
 }
 
+function contactHtml(withGithub = false) {
+  const t = COPY[lang];
+  const channel = lang === "zh-CN"
+    ? escapeHtml(t.qq)
+    : `<a href="${DISCORD}" target="_blank" rel="noopener noreferrer">${escapeHtml(t.discord)}</a>`;
+  const github = withGithub
+    ? ` · <a href="${GITHUB}" target="_blank" rel="noopener noreferrer">${escapeHtml(t.github)}</a>`
+    : "";
+  return `<p>${channel}${github}</p>`;
+}
+
 function footerHtml() {
   const t = COPY[lang];
   return `
@@ -177,22 +188,33 @@ function homeHtml() {
               <span>${escapeHtml(t.alphaBadge)}</span>
             </div>
           </div>
-          <aside class="hero-side">
-            <h2>${escapeHtml(t.trustTitle)}</h2>
-            <div class="trust-grid">
-              ${t.trust.map((item) => `<article><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.body)}</p></article>`).join("")}
+          <figure class="hero-reel" data-hero-reel>
+            <div class="hero-reel-frame">
+              <video class="hero-reel-video" muted loop playsinline preload="metadata" aria-label="${escapeHtml(t.heroReel)}">
+                <source src="/media/hero-loop.webm" type="video/webm" />
+                <source src="/media/hero-loop.mp4" type="video/mp4" />
+              </video>
+              <div class="hero-reel-wait" aria-hidden="true">
+                <span class="hero-reel-mark">SCT</span>
+              </div>
+              <figcaption>${escapeHtml(t.heroReel)}</figcaption>
             </div>
-          </aside>
-          <figure class="hero-shot">
-            ${demoHtml(lang, demoTheme, "dashboard")}
           </figure>
+        </div>
+        <div class="wrap trust-strip">
+          <h2>${escapeHtml(t.trustTitle)}</h2>
+          <div class="trust-grid">
+            ${t.trust.map((item) => `<article><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.body)}</p></article>`).join("")}
+          </div>
         </div>
       </section>
       <div class="wrap">
         <aside class="alpha">
           <span class="badge">${escapeHtml(t.alphaBadge)}</span>
-          <h2>${escapeHtml(t.alphaTitle)}</h2>
-          <p>${escapeHtml(t.alphaBody)}</p>
+          <div>
+            <h2>${escapeHtml(t.alphaTitle)}</h2>
+            <p>${escapeHtml(t.alphaBody)}</p>
+          </div>
         </aside>
       </div>
       <section id="features">
@@ -216,8 +238,10 @@ function homeHtml() {
             <div class="demo-scenes">
               ${t.shots.map((item) => `<button class="thumb ${item.id === shot.id ? "active" : ""}" data-shot="${item.id}" type="button"><b>${escapeHtml(item.title)}</b><small>${escapeHtml(item.body)}</small></button>`).join("")}
             </div>
-            <div class="stage demo-stage">${demoHtml(lang, demoTheme, shot.id as DemoPage)}</div>
-            <p class="caption">${escapeHtml(shot.title)} · ${escapeHtml(shot.body)}</p>
+            <div class="demo-pane">
+              <div class="stage demo-stage">${demoHtml(lang, demoTheme, shot.id as DemoPage)}</div>
+              <p class="caption">${escapeHtml(shot.title)} · ${escapeHtml(shot.body)}</p>
+            </div>
           </div>
         </div>
       </section>
@@ -227,14 +251,20 @@ function homeHtml() {
             <h2>${escapeHtml(t.setupTitle)}</h2>
             <p>${escapeHtml(t.setupLead)}</p>
           </div>
-          <div class="steps">
-            ${t.setup.map((item) => `<div class="step"><div>${escapeHtml(item)}</div></div>`).join("")}
+          <div class="setup-grid">
+            <div>
+              <div class="steps">
+                ${t.setup.map((item) => `<div class="step"><div>${escapeHtml(item)}</div></div>`).join("")}
+              </div>
+              <p class="guide-link"><a href="${guidePath(lang)}">${escapeHtml(t.navGuide)}</a></p>
+            </div>
+            <div>
+              <div class="section-head">
+                <h2>${escapeHtml(t.limitsTitle)}</h2>
+              </div>
+              <div class="limits">${t.limits.map((item) => `<div>${escapeHtml(item)}</div>`).join("")}</div>
+            </div>
           </div>
-          <p class="guide-link"><a href="${guidePath(lang)}">${escapeHtml(t.navGuide)}</a></p>
-          <div class="section-head follow">
-            <h2>${escapeHtml(t.limitsTitle)}</h2>
-          </div>
-          <div class="limits">${t.limits.map((item) => `<div>${escapeHtml(item)}</div>`).join("")}</div>
         </div>
       </section>
       <section id="download">
@@ -256,7 +286,7 @@ function homeHtml() {
                 <p>${escapeHtml(t.communityLead)}</p>
               </div>
               <p>${escapeHtml(t.maker)}</p>
-              <p>${escapeHtml(t.qq)} · <a href="${DISCORD}" target="_blank" rel="noopener noreferrer">${escapeHtml(t.discord)}</a></p>
+              ${contactHtml()}
               <p><a href="${aboutPath(lang)}">${escapeHtml(t.navAbout)}</a></p>
             </div>
             <div class="link-list">
@@ -362,13 +392,15 @@ function aboutHtml() {
         </div>
       </section>
       <section>
-        <div class="wrap about-contact">
-          <div class="section-head">
-            <h2>${escapeHtml(about.makerTitle)}</h2>
-            <p>${escapeHtml(about.makerBody)}</p>
+        <div class="wrap about-top">
+          <div class="about-contact">
+            <div class="section-head">
+              <h2>${escapeHtml(about.makerTitle)}</h2>
+              <p>${escapeHtml(about.makerBody)}</p>
+            </div>
+            <p>${escapeHtml(t.maker)}</p>
+            ${contactHtml(true)}
           </div>
-          <p>${escapeHtml(t.maker)}</p>
-          <p>${escapeHtml(t.qq)} · <a href="${DISCORD}" target="_blank" rel="noopener noreferrer">${escapeHtml(t.discord)}</a> · <a href="${GITHUB}" target="_blank" rel="noopener noreferrer">${escapeHtml(t.github)}</a></p>
           <div class="about-fankit">
             <img src="/fankit/MadeByTheCommunity_White.png" alt="${escapeHtml(about.communityAlt)}" width="132" height="132" />
             <p>${escapeHtml(about.unofficial)}</p>
@@ -466,7 +498,27 @@ function render() {
   updateSeo(lang, page);
   app.innerHTML = `${headerHtml()}${page === "guide" ? guideHtml() : page === "about" ? aboutHtml() : homeHtml()}${footerHtml()}`;
   bind();
-  if (page === "home") mountDemo(lang, shotId);
+  if (page === "home") {
+    mountDemo(lang, shotId);
+    mountHeroReel();
+  }
+}
+
+function mountHeroReel() {
+  const reel = document.querySelector<HTMLElement>("[data-hero-reel]");
+  const video = reel?.querySelector<HTMLVideoElement>("video");
+  if (!reel || !video) return;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const ready = () => {
+    reel.classList.add("has-video");
+    if (!reduce) void video.play().catch(() => undefined);
+  };
+  video.addEventListener("loadeddata", ready);
+  video.addEventListener("error", () => {
+    reel.classList.remove("has-video");
+    video.removeAttribute("src");
+  });
+  if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) ready();
 }
 
 async function loadVersion() {

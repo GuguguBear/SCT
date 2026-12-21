@@ -25,6 +25,8 @@ pub struct Settings {
     pub overlay_width: u32,
     pub overlay_height: u32,
     pub arrival_alert_enabled: bool,
+    #[serde(default = "default_arrival_kinds")]
+    pub arrival_kinds: Vec<String>,
     pub arrival_voice_enabled: bool,
     pub arrival_voice_mode: String,
     pub arrival_voice_zh: String,
@@ -151,6 +153,7 @@ impl Default for Settings {
             overlay_width: 460,
             overlay_height: 280,
             arrival_alert_enabled: true,
+            arrival_kinds: default_arrival_kinds(),
             arrival_voice_enabled: true,
             arrival_voice_mode: "both".into(),
             arrival_voice_zh: String::new(),
@@ -255,6 +258,7 @@ impl Settings {
             overlay_width: self.overlay_width,
             overlay_height: self.overlay_height,
             arrival_alert_enabled: self.arrival_alert_enabled,
+            arrival_kinds: normalize_arrival_kinds(&self.arrival_kinds),
             arrival_voice_enabled: self.arrival_voice_enabled,
             arrival_voice_mode: self.arrival_voice_mode.clone(),
             arrival_voice_zh: self.arrival_voice_zh.clone(),
@@ -332,6 +336,7 @@ pub struct SettingsView {
     pub overlay_width: u32,
     pub overlay_height: u32,
     pub arrival_alert_enabled: bool,
+    pub arrival_kinds: Vec<String>,
     pub arrival_voice_enabled: bool,
     pub arrival_voice_mode: String,
     pub arrival_voice_zh: String,
@@ -407,6 +412,7 @@ pub struct SettingsPatch {
     pub overlay_width: Option<u32>,
     pub overlay_height: Option<u32>,
     pub arrival_alert_enabled: Option<bool>,
+    pub arrival_kinds: Option<Vec<String>>,
     pub arrival_voice_enabled: Option<bool>,
     pub arrival_voice_mode: Option<String>,
     pub arrival_voice_zh: Option<String>,
@@ -549,6 +555,9 @@ pub fn apply_patch(settings: &mut Settings, patch: SettingsPatch) {
     }
     if let Some(v) = patch.arrival_alert_enabled {
         settings.arrival_alert_enabled = v;
+    }
+    if let Some(v) = patch.arrival_kinds {
+        settings.arrival_kinds = normalize_arrival_kinds(&v);
     }
     if let Some(v) = patch.arrival_voice_enabled {
         settings.arrival_voice_enabled = v;
@@ -742,6 +751,7 @@ pub fn resolve_voice_defaults(settings: &mut Settings) {
     }
     settings.ui_language = normalize_language(&settings.ui_language);
     settings.ui_theme = normalize_theme(&settings.ui_theme);
+    settings.arrival_kinds = normalize_arrival_kinds(&settings.arrival_kinds);
     settings.state_voice_items = normalize_state_voice_items(&settings.state_voice_items);
     if settings.state_voice_items == legacy_default_state_voice_items() {
         settings.state_voice_items = default_state_voice_items();
@@ -792,6 +802,29 @@ fn normalize_theme(value: &str) -> String {
     match value {
         "bridge" | "day" | "night" | "industrial" | "dos" | "lime" => value.to_string(),
         _ => default_ui_theme(),
+    }
+}
+
+fn default_arrival_kinds() -> Vec<String> {
+    crate::location::arrival_kinds()
+        .iter()
+        .map(|id| (*id).to_string())
+        .collect()
+}
+
+fn normalize_arrival_kinds(items: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for id in crate::location::arrival_kinds() {
+        if items.iter().any(|item| item == id) && !out.iter().any(|item| item == id) {
+            out.push((*id).to_string());
+        }
+    }
+    out
+}
+
+impl Settings {
+    pub fn arrival_kind_enabled(&self, kind: &str) -> bool {
+        self.arrival_kinds.iter().any(|item| item == kind)
     }
 }
 

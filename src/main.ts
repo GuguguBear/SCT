@@ -10,6 +10,9 @@ import { applyTheme, normalizeTheme, THEMES } from "./theme";
 import {
   fieldRatio,
   fieldText,
+  quantumPrep,
+  shieldsQuiet,
+  weaponsAllReady,
   type PendingAction,
   type AiProvider,
   type FlightEvent,
@@ -40,6 +43,14 @@ const ABOUT_SITES = [
   { id: "livemap", href: "https://sclmw.cltbbs.com" },
   { id: "board", href: "https://cltbbs.com/b/starcitizen" },
 ] as const;
+
+function makerContactHtml(linkClass = "", linkId = "") {
+  const maker = t("settings.maker");
+  if (getLang() === "zh-CN") return maker;
+  const classAttr = linkClass ? ` class="${linkClass}"` : "";
+  const idAttr = linkId ? ` id="${linkId}"` : "";
+  return `${maker} <a href="https://discord.com/invite/nK3shTrhx4"${classAttr}${idAttr} data-url="https://discord.com/invite/nK3shTrhx4" target="_blank" rel="noreferrer">${t("settings.discord")}</a>`;
+}
 
 const app = document.querySelector("#app")!;
 const win = getCurrentWindow();
@@ -91,6 +102,7 @@ const STATE_VOICE_IDS = [
   "ifcs_cruise", "ifcs_prox_assist", "ifcs_stability", "boost_engaged", "armistice_zone", "wpn_gimbal",
 ];
 const DEFAULT_STATE_VOICE_ITEMS = STATE_VOICE_IDS.filter((id) => id !== "boost_engaged" && id !== "ifcs_g_safe");
+const ARRIVAL_KINDS = ["system", "star", "planet", "moon", "city", "station", "jump", "poi"] as const;
 
 function stateVoiceLabel(id: string) {
   const key = `voice.state.${id}`;
@@ -123,13 +135,9 @@ function thresholdStillLow() {
     ["hull", settings.alert_hull, true],
     ["oxygen", settings.alert_oxygen, false],
   ];
-  const mode = (snapshot?.by_id?.master_mode?.text ?? "").toUpperCase();
-  const qt = (snapshot?.by_id?.qt_state?.text ?? "").toUpperCase();
-  const shieldsOffline = mode === "NAV" || mode === "NAVIGATION" || /TRAVEL|ALIGN|COOLDOWN/.test(qt)
-    || (snapshot?.by_id?.pwr_shields?.text ?? "").toUpperCase() === "OFF";
   return checks.some(([id, limit, shipOnly]) => {
     if (shipOnly && !shipReady()) return false;
-    if (id === "shields" && shieldsOffline) return false;
+    if (id === "shields" && shieldsQuiet(snapshot)) return false;
     if ((id === "h2_fuel" || id === "qt_fuel") && (snapshot?.by_id?.pwr_engines?.text ?? "").toUpperCase() === "OFF") return false;
     const ratio = fieldRatio(snapshot, id);
     return ratio != null && ratio <= limit;
@@ -213,11 +221,17 @@ function zh(id: string) {
   return fieldLabel(id, snapshot?.by_id?.[id]?.long_label ?? id);
 }
 
+function gaugeTone(id: string, ratio: number | null) {
+  if (ratio == null) return "";
+  if ((id === "shields" || id.startsWith("shield_")) && shieldsQuiet(snapshot)) return "";
+  return ratio <= 0.25 ? "crit" : ratio <= 0.5 ? "low" : "";
+}
+
 function gauge(id: string) {
   const value = valueLabel(fieldText(snapshot, id));
   const ratio = fieldRatio(snapshot, id);
   const filled = ratio == null ? 0 : Math.round(ratio * 16);
-  const tone = ratio == null ? "" : ratio <= 0.25 ? "crit" : ratio <= 0.5 ? "low" : "";
+  const tone = gaugeTone(id, ratio);
   const segs = Array.from({ length: 16 }, (_, i) => `<i class="${i < filled ? "on" : ""}"></i>`).join("");
   return `<div class="panel gauge" data-gauge="${id}"><div class="label">${zh(id)}</div><div class="value">${value}</div>${
     ratio != null ? `<div class="seg ${tone}">${segs}</div>` : `<div class="rule"></div>`
@@ -229,13 +243,15 @@ function kv(id: string) {
   return `<div class="kv ${tone}" data-kv="${id}"><span class="k">${zh(id)}</span><span class="v">${valueLabel(fieldText(snapshot, id))}</span></div>`;
 }
 
-function lampClass(text: string) {
+function lampClass(id: string, text: string) {
+  if (id === "ann_thr" && /MAJOR/i.test(text) && quantumPrep(snapshot)) return "";
+  if (id === "ann_wpn" && /MINOR/i.test(text) && !/MAJOR/i.test(text) && weaponsAllReady(snapshot)) return "";
   return /MAJOR|HIT|MISL|CRIT/i.test(text) ? "bad" : /MINOR|FLASH/i.test(text) ? "warn" : /NOMINAL|ON|READY/i.test(text) ? "on" : "";
 }
 
 function lamp(id: string) {
   const text = fieldText(snapshot, id);
-  const cls = lampClass(text);
+  const cls = lampClass(id, text);
   return `<div class="lamp ${cls}" data-lamp="${id}"><i class="pip"></i><div class="n">${t(`ann.${id}`)}</div><div class="s">${valueLabel(text)}</div></div>`;
 }
 
@@ -291,7 +307,7 @@ function paintLive() {
     if (value) value.textContent = valueLabel(fieldText(snapshot, id));
     const ratio = fieldRatio(snapshot, id);
     const filled = ratio == null ? 0 : Math.round(ratio * 16);
-    const tone = ratio == null ? "" : ratio <= 0.25 ? "crit" : ratio <= 0.5 ? "low" : "";
+    const tone = gaugeTone(id, ratio);
     const seg = panel.querySelector(".seg");
     if (seg) {
       seg.className = `seg ${tone}`.trim();
@@ -307,8 +323,9 @@ function paintLive() {
     if (id === "hunger" || id === "thirst") row.className = `kv ${dietTone(id)}`.trim();
   });
   app.querySelectorAll<HTMLElement>("[data-lamp]").forEach((lampNode) => {
-    const text = fieldText(snapshot, lampNode.dataset.lamp ?? "");
-    const cls = lampClass(text);
+    const id = lampNode.dataset.lamp ?? "";
+    const text = fieldText(snapshot, id);
+    const cls = lampClass(id, text);
     const next = `lamp ${cls}`.trim();
     const prev = [...lampNode.classList].filter((name) => name !== "kick").join(" ");
     lampNode.className = next;
@@ -719,6 +736,10 @@ function settingsPane() {
         t("panel.arrival"),
         `<div class="form">
           <label class="check"><input id="arrival-alert" type="checkbox" ${s?.arrival_alert_enabled ? "checked" : ""} />${t("settings.arrival")}</label>
+          <p class="muted">${t("settings.arrivalKindsHelp")}</p>
+          <div class="voice-switch-grid">
+            ${ARRIVAL_KINDS.map((id) => `<label class="check"><input type="checkbox" data-arrival-kind="${id}" ${(s?.arrival_kinds ?? ARRIVAL_KINDS).includes(id) ? "checked" : ""} ${s?.arrival_alert_enabled === false ? "disabled" : ""} />${t(`settings.arrivalKind.${id}`)}</label>`).join("")}
+          </div>
           <label>${t("settings.arrivalW")} <input id="arrival-width" type="range" min="480" max="1400" step="20" value="${s?.arrival_panel_width ?? 920}" /></label>
           <label>${t("settings.arrivalH")} <input id="arrival-height" type="range" min="160" max="480" step="10" value="${s?.arrival_panel_height ?? 280}" /></label>
           <label class="check"><input id="threat-alert" type="checkbox" ${s?.threat_alert_enabled ? "checked" : ""} />${t("settings.threat")}</label>
@@ -890,7 +911,7 @@ function settingsPane() {
         t("panel.about"),
         `<div class="form">
           <p class="muted">${t("about.lead")}</p>
-          <p class="muted">${t("settings.maker")} <a href="https://discord.com/invite/nK3shTrhx4" class="about-link" data-url="https://discord.com/invite/nK3shTrhx4" target="_blank" rel="noreferrer">${t("settings.discord")}</a></p>
+          <p class="muted">${makerContactHtml("about-link")}</p>
           <p class="muted">${t("about.sitesLead")}</p>
           <div class="about-fankit">
             <img class="about-mark about-mark-light" src="/fankit/MadeByTheCommunity_White.png" alt="${t("about.communityAlt")}" />
@@ -926,7 +947,7 @@ function settingsPane() {
       t("panel.link"),
       `<div class="form">
         <p class="muted">${t("settings.disclaimer")}</p>
-        <p class="muted">${t("settings.maker")} <a href="https://discord.com/invite/nK3shTrhx4" id="discord-link" target="_blank" rel="noreferrer">${t("settings.discord")}</a></p>
+        <p class="muted">${makerContactHtml("", "discord-link")}</p>
         <label>${t("settings.endpoint")}<input id="endpoint" value="${s?.endpoint ?? "127.0.0.1:2942"}" /></label>
         <label>${t("settings.passphrase")}<input id="passphrase" type="password" placeholder="${s?.passphrase_set ? t("settings.passSaved") : t("settings.passCopy")}" /></label>
         <label class="check"><input id="auto-reconnect" type="checkbox" ${s?.auto_reconnect !== false ? "checked" : ""} />${t("settings.autoReconnect")}</label>
@@ -1452,6 +1473,9 @@ function settingsPatch() {
     overlay_height: num("overlay-height", settings?.overlay_height ?? 280),
     hud_opacity: num("hud-opacity", settings?.hud_opacity ?? 1),
     arrival_alert_enabled: flag("arrival-alert", settings?.arrival_alert_enabled ?? false),
+    arrival_kinds: app.querySelector("[data-arrival-kind]")
+      ? [...app.querySelectorAll<HTMLInputElement>("[data-arrival-kind]")].filter((item) => item.checked).map((item) => item.dataset.arrivalKind ?? "")
+      : settings?.arrival_kinds ?? [...ARRIVAL_KINDS],
     arrival_voice_enabled: flag("arrival-voice", settings?.arrival_voice_enabled ?? false),
     arrival_voice_mode: text("voice-mode", settings?.arrival_voice_mode ?? "both") || "both",
     arrival_voice_zh: text("voice-zh", settings?.arrival_voice_zh ?? ""),

@@ -15,7 +15,6 @@ This project is unofficial and independent. It is neither endorsed nor supported
 本项目由 **GuguguBear** 制作。
 
 - QQ群：`1137174074`
-- Discord：https://discord.com/invite/nK3shTrhx4
 - 关于：https://starcitizentools.app/about
 
 欢迎提出需求、功能建议和其他意见。

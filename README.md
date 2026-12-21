@@ -14,7 +14,6 @@ Guide: https://starcitizentools.app/en/guide
 
 SCT (StarCitizenTools) is made by **GuguguBear**.
 
-- QQ group: `1137174074`
 - Discord: https://discord.com/invite/nK3shTrhx4
 - About: https://starcitizentools.app/en/about
 

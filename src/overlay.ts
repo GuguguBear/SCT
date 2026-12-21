@@ -3,7 +3,7 @@ import { fitWindowTo } from "./fit-window";
 import { bindHudChrome } from "./hud-chrome";
 import { api, onOverlayConfig, onTelemetry } from "./api";
 import { fieldLabel, getLang, normalizeLang, setLang, statusLabel, t, valueLabel } from "./i18n";
-import { fieldRatio, fieldText, type Snapshot } from "./types";
+import { fieldRatio, fieldText, shieldsQuiet, type Snapshot } from "./types";
 import { blockBrowserContextMenu } from "./context-menu";
 import { applyTheme, getTheme } from "./theme";
 
@@ -61,6 +61,7 @@ function barText(id: string) {
 function tone(id: string) {
   const ratio = fieldRatio(snapshot, id);
   if (ratio == null) return "";
+  if ((id === "shields" || FACES.includes(id)) && shieldsQuiet(snapshot)) return "";
   if (ratio <= 0.15) return "bad";
   if (ratio <= 0.3) return "warn";
   return "";

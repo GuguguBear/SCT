@@ -73,6 +73,7 @@ export type SettingsView = {
   overlay_height: number;
   hud_opacity: number;
   arrival_alert_enabled: boolean;
+  arrival_kinds: string[];
   arrival_voice_enabled: boolean;
   arrival_voice_mode: "both" | "zh" | "en";
   arrival_voice_zh: string;
@@ -247,4 +248,23 @@ export function fieldRatio(snapshot: Snapshot | null, id: string): number | null
   if (item.max && item.max > 0) return Math.max(0, Math.min(1, item.number / item.max));
   if (item.number >= 0 && item.number <= 1.5) return Math.max(0, Math.min(1, item.number > 1 ? item.number / 100 : item.number));
   return null;
+}
+
+export function quantumPrep(snapshot: Snapshot | null): boolean {
+  const state = fieldText(snapshot, "qt_state").toUpperCase();
+  if (/TRAVEL|ALIGN|COOLDOWN/.test(state)) return true;
+  return (fieldNumber(snapshot, "qt_spool") ?? 0) > 0.02;
+}
+
+export function shieldsQuiet(snapshot: Snapshot | null): boolean {
+  const mode = fieldText(snapshot, "master_mode").toUpperCase();
+  return mode === "NAV" || mode === "NAVIGATION" || quantumPrep(snapshot)
+    || fieldText(snapshot, "pwr_shields").toUpperCase() === "OFF";
+}
+
+export function weaponsAllReady(snapshot: Snapshot | null): boolean {
+  const ready = fieldNumber(snapshot, "wpn_ready_count");
+  const total = fieldNumber(snapshot, "wpn_total_count");
+  if (ready == null || total == null || total <= 0) return true;
+  return ready + 1e-6 >= total;
 }
