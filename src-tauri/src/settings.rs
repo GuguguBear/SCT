@@ -70,6 +70,8 @@ pub struct Settings {
     pub state_voice_items: Vec<String>,
     #[serde(default = "default_true")]
     pub board_alert_enabled: bool,
+    #[serde(default = "default_board_alert_style")]
+    pub board_alert_style: String,
     #[serde(default = "default_true")]
     pub board_voice_enabled: bool,
     #[serde(default = "default_true")]
@@ -196,6 +198,7 @@ impl Default for Settings {
             state_voice_enabled: true,
             state_voice_items: default_state_voice_items(),
             board_alert_enabled: true,
+            board_alert_style: default_board_alert_style(),
             board_voice_enabled: true,
             door_alert_enabled: true,
             auto_update_enabled: true,
@@ -308,6 +311,7 @@ impl Settings {
             state_voice_enabled: self.state_voice_enabled,
             state_voice_items: normalize_state_voice_items(&self.state_voice_items),
             board_alert_enabled: self.board_alert_enabled,
+            board_alert_style: normalize_board_alert_style(&self.board_alert_style),
             board_voice_enabled: self.board_voice_enabled,
             door_alert_enabled: self.door_alert_enabled,
             auto_update_enabled: self.auto_update_enabled,
@@ -393,6 +397,7 @@ pub struct SettingsView {
     pub state_voice_enabled: bool,
     pub state_voice_items: Vec<String>,
     pub board_alert_enabled: bool,
+    pub board_alert_style: String,
     pub board_voice_enabled: bool,
     pub door_alert_enabled: bool,
     pub auto_update_enabled: bool,
@@ -476,6 +481,7 @@ pub struct SettingsPatch {
     pub state_voice_enabled: Option<bool>,
     pub state_voice_items: Option<Vec<String>>,
     pub board_alert_enabled: Option<bool>,
+    pub board_alert_style: Option<String>,
     pub board_voice_enabled: Option<bool>,
     pub door_alert_enabled: Option<bool>,
     pub auto_update_enabled: Option<bool>,
@@ -685,6 +691,9 @@ pub fn apply_patch(settings: &mut Settings, patch: SettingsPatch) {
     if let Some(v) = patch.board_alert_enabled {
         settings.board_alert_enabled = v;
     }
+    if let Some(v) = patch.board_alert_style {
+        settings.board_alert_style = normalize_board_alert_style(&v);
+    }
     if let Some(v) = patch.board_voice_enabled {
         settings.board_voice_enabled = v;
     }
@@ -835,6 +844,7 @@ pub fn resolve_voice_defaults(settings: &mut Settings) {
     settings.favorites_menu_style = normalize_favorites_menu_style(&settings.favorites_menu_style);
     settings.threat_alert_style = normalize_threat_alert_style(&settings.threat_alert_style);
     settings.arrival_alert_style = normalize_arrival_alert_style(&settings.arrival_alert_style);
+    settings.board_alert_style = normalize_board_alert_style(&settings.board_alert_style);
 }
 
 fn is_legacy_default_voice(id: &str) -> bool {
@@ -1095,6 +1105,14 @@ pub fn normalize_arrival_alert_style(value: &str) -> String {
         "nav" => "nav".into(),
         _ => "panel".into(),
     }
+}
+
+fn default_board_alert_style() -> String {
+    "panel".into()
+}
+
+pub fn normalize_board_alert_style(value: &str) -> String {
+    normalize_arrival_alert_style(value)
 }
 
 fn default_threat_alert_style() -> String {

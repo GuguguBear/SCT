@@ -49,7 +49,7 @@ Star Citizen, Squadron 42, Roberts Space Industries, Cloud Imperium Games und ve
 
 - Verbindung zum lokalen Telemetriedienst des Spiels (Standard `127.0.0.1:2942`)
 - Live-Anzeigen für Flug, Schiff, Pilot und Auftrag
-- Overlay im Spiel
+- Overlay im Spiel mit Tafel, Kompakt, Holo oder Flugleiste
 - Löst nur offizielle Aktionen aus, die das Spiel aktuell erlaubt
 - KI-Assistent über einen lokalen OpenAI-kompatiblen Endpunkt oder einen vom Spieler eingerichteten Cloud-Endpunkt
 - Spracheingabe und vorgelesene Antworten

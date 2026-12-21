@@ -15,20 +15,55 @@ const root = document.querySelector("#board")!;
 let raf = 0;
 let holdTimer = 0;
 
-function drawPanel(alert: BoardAlert, width: number, height: number) {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext("2d")!;
-  ctx.clearRect(0, 0, width, height);
+type BoardStyle = "panel" | "holo" | "banner" | "nav";
 
+function boardCopy(alert: BoardAlert) {
+  const role = [alert.role, alert.mode].filter(Boolean).map((item) => valueLabel(item)).join(" · ");
+  return {
+    title: t("board.title"),
+    entered: t("board.entered", { name: alert.ship }),
+    role: role || alert.ship,
+    path: alert.path && alert.path !== "—" ? alert.path : "",
+  };
+}
+
+function pixelRatio() {
+  return Math.max(1, window.devicePixelRatio || 1);
+}
+
+function makeCanvas(width: number, height: number) {
+  const canvas = document.createElement("canvas");
+  const dpr = pixelRatio();
+  canvas.width = Math.max(1, Math.round(width * dpr));
+  canvas.height = Math.max(1, Math.round(height * dpr));
+  const ctx = canvas.getContext("2d")!;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  return { canvas, ctx };
+}
+
+function drawBoard(alert: BoardAlert, width: number, height: number, style: BoardStyle) {
+  const { canvas, ctx } = makeCanvas(width, height);
+  if (style === "holo") return drawHolo(ctx, canvas, alert, width, height);
+  if (style === "banner") return drawBanner(ctx, canvas, alert, width, height);
+  if (style === "nav") return drawNav(ctx, canvas, alert, width, height);
+  return drawPanel(ctx, canvas, alert, width, height);
+}
+
+function drawPanel(
+  ctx: CanvasRenderingContext2D,
+  canvas: HTMLCanvasElement,
+  alert: BoardAlert,
+  width: number,
+  height: number,
+) {
   const pad = 12;
   const x = pad;
   const y = pad;
   const panelW = width - pad * 2;
   const panelH = height - pad * 2;
-
   const paint = themePaint();
+  const copy = boardCopy(alert);
   ctx.fillStyle = paint.fill;
   ctx.fillRect(x, y, panelW, panelH);
   ctx.strokeStyle = paint.stroke;
@@ -43,7 +78,6 @@ function drawPanel(alert: BoardAlert, width: number, height: number) {
   const nameSize = Math.max(26, Math.round(height * 0.22));
   const roleSize = Math.max(15, Math.round(height * 0.085));
   const pathSize = Math.max(12, Math.round(height * 0.055));
-  const role = [alert.role, alert.mode].filter(Boolean).map((item) => valueLabel(item)).join(" · ");
   const maxTextW = panelW - 56;
 
   ctx.save();
@@ -52,31 +86,118 @@ function drawPanel(alert: BoardAlert, width: number, height: number) {
   ctx.clip();
   ctx.textAlign = "center";
   ctx.fillStyle = paint.title;
-  drawFittedText(ctx, t("board.title"), width / 2, y + panelH * 0.17, maxTextW, titleSize, { family: paint.font });
-
+  drawFittedText(ctx, copy.title, width / 2, y + panelH * 0.17, maxTextW, titleSize, { family: paint.font });
   ctx.shadowColor = paint.glow;
   ctx.shadowBlur = 16;
   ctx.fillStyle = paint.name;
-  drawFittedText(ctx, t("board.entered", { name: alert.ship }), width / 2, y + panelH * 0.46, maxTextW, nameSize, {
+  drawFittedText(ctx, copy.entered, width / 2, y + panelH * 0.46, maxTextW, nameSize, {
     maxLines: 2,
     maxHeight: panelH * 0.4,
     family: paint.font,
   });
   ctx.shadowBlur = 0;
-
   ctx.fillStyle = paint.amber;
-  drawFittedText(ctx, role || alert.ship, width / 2, y + panelH * 0.74, maxTextW, roleSize, { family: paint.font });
-
+  drawFittedText(ctx, copy.role, width / 2, y + panelH * 0.74, maxTextW, roleSize, { family: paint.font });
   ctx.fillStyle = paint.muted;
-  drawFittedText(
-    ctx,
-    alert.path && alert.path !== "—" ? alert.path : "",
-    width / 2,
-    y + panelH * 0.88,
-    maxTextW,
-    pathSize,
-    { weight: 500, family: paint.font },
-  );
+  drawFittedText(ctx, copy.path, width / 2, y + panelH * 0.88, maxTextW, pathSize, { weight: 500, family: paint.font });
+  ctx.restore();
+  return canvas;
+}
+
+function drawHolo(
+  ctx: CanvasRenderingContext2D,
+  canvas: HTMLCanvasElement,
+  alert: BoardAlert,
+  width: number,
+  height: number,
+) {
+  const paint = themePaint();
+  const copy = boardCopy(alert);
+  const maxTextW = width - 48;
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.shadowColor = "rgba(0, 0, 0, 0.9)";
+  ctx.shadowBlur = 10;
+  ctx.fillStyle = paint.title;
+  drawFittedText(ctx, copy.title, width / 2, height * 0.22, maxTextW, Math.max(13, Math.round(height * 0.08)), { family: paint.font });
+  ctx.fillStyle = paint.name;
+  drawFittedText(ctx, copy.entered, width / 2, height * 0.48, maxTextW, Math.max(28, Math.round(height * 0.24)), {
+    maxLines: 2,
+    maxHeight: height * 0.36,
+    family: paint.font,
+  });
+  ctx.strokeStyle = paint.accent;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(width / 2 - 70, height * 0.62);
+  ctx.lineTo(width / 2 + 70, height * 0.62);
+  ctx.stroke();
+  ctx.fillStyle = paint.amber;
+  drawFittedText(ctx, copy.role, width / 2, height * 0.74, maxTextW, Math.max(15, Math.round(height * 0.09)), { family: paint.font });
+  ctx.fillStyle = paint.muted;
+  drawFittedText(ctx, copy.path, width / 2, height * 0.88, maxTextW, Math.max(12, Math.round(height * 0.055)), { weight: 500, family: paint.font });
+  ctx.restore();
+  return canvas;
+}
+
+function drawBanner(
+  ctx: CanvasRenderingContext2D,
+  canvas: HTMLCanvasElement,
+  alert: BoardAlert,
+  width: number,
+  height: number,
+) {
+  const paint = themePaint();
+  const copy = boardCopy(alert);
+  const pad = 10;
+  ctx.fillStyle = "rgba(3, 10, 14, 0.42)";
+  ctx.fillRect(pad, pad, width - pad * 2, height - pad * 2);
+  ctx.fillStyle = paint.bar;
+  ctx.fillRect(pad, pad, 6, height - pad * 2);
+  const maxTextW = width - 56;
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.shadowColor = "rgba(0, 0, 0, 0.85)";
+  ctx.shadowBlur = 8;
+  ctx.fillStyle = paint.title;
+  drawFittedText(ctx, `${copy.title} · ${copy.role}`, width / 2, height * 0.32, maxTextW, 13, { family: paint.font });
+  ctx.fillStyle = paint.name;
+  drawFittedText(ctx, copy.entered, width / 2, height * 0.58, maxTextW, Math.max(22, Math.round(height * 0.28)), { family: paint.font });
+  ctx.fillStyle = paint.amber;
+  drawFittedText(ctx, copy.path, width / 2, height * 0.82, maxTextW, 14, { family: paint.font });
+  ctx.restore();
+  return canvas;
+}
+
+function drawNav(
+  ctx: CanvasRenderingContext2D,
+  canvas: HTMLCanvasElement,
+  alert: BoardAlert,
+  width: number,
+  height: number,
+) {
+  const paint = themePaint();
+  const copy = boardCopy(alert);
+  const x = 28;
+  const maxTextW = width - 48;
+  ctx.fillStyle = paint.bar;
+  ctx.fillRect(12, 16, 3, height - 32);
+  ctx.save();
+  ctx.shadowColor = "rgba(0, 0, 0, 0.9)";
+  ctx.shadowBlur = 8;
+  ctx.fillStyle = paint.title;
+  drawFittedText(ctx, copy.title, x, height * 0.2, maxTextW, 14, { family: paint.font, align: "left" });
+  ctx.fillStyle = paint.name;
+  drawFittedText(ctx, copy.entered, x, height * 0.46, maxTextW, Math.max(24, Math.round(height * 0.2)), {
+    maxLines: 2,
+    maxHeight: height * 0.36,
+    family: paint.font,
+    align: "left",
+  });
+  ctx.fillStyle = paint.amber;
+  drawFittedText(ctx, copy.role, x, height * 0.7, maxTextW, 16, { family: paint.font, align: "left" });
+  ctx.fillStyle = paint.muted;
+  drawFittedText(ctx, copy.path, x, height * 0.86, maxTextW, 13, { weight: 500, family: paint.font, align: "left" });
   ctx.restore();
   return canvas;
 }
@@ -104,10 +225,11 @@ function drawCorners(ctx: CanvasRenderingContext2D, x: number, y: number, w: num
 function blitMosaic(dest: CanvasRenderingContext2D, source: HTMLCanvasElement, pixel: number, alpha: number) {
   const w = source.width;
   const h = source.height;
+  dest.setTransform(1, 0, 0, 1, 0, 0);
   dest.clearRect(0, 0, w, h);
   dest.save();
   dest.globalAlpha = alpha;
-  dest.imageSmoothingEnabled = false;
+  dest.imageSmoothingEnabled = pixel <= 1.05;
   if (pixel <= 1.05) {
     dest.drawImage(source, 0, 0);
   } else {
@@ -119,6 +241,7 @@ function blitMosaic(dest: CanvasRenderingContext2D, source: HTMLCanvasElement, p
     const bufferCtx = buffer.getContext("2d")!;
     bufferCtx.imageSmoothingEnabled = false;
     bufferCtx.drawImage(source, 0, 0, sw, sh);
+    dest.imageSmoothingEnabled = false;
     dest.drawImage(buffer, 0, 0, sw, sh, 0, 0, w, h);
   }
   dest.restore();
@@ -147,17 +270,35 @@ function animate(
   });
 }
 
+function normalizeStyle(value?: string | null): BoardStyle {
+  return value === "holo" || value === "banner" || value === "nav" ? value : "panel";
+}
+
 async function show(alert: BoardAlert) {
   cancelAnimationFrame(raf);
   window.clearTimeout(holdTimer);
   const settings = await api.getSettings().catch(() => null);
   setLang(normalizeLang(settings?.ui_language));
   applyTheme(settings?.ui_theme);
-  const width = Math.max(480, settings?.arrival_panel_width ?? window.innerWidth);
-  const height = Math.max(160, settings?.arrival_panel_height ?? window.innerHeight);
-  root.innerHTML = `<canvas id="mosaic" width="${width}" height="${height}"></canvas>`;
+  const style = preview ? normalizeStyle(previewStyle) : normalizeStyle(settings?.board_alert_style);
+  if (!preview) {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }
+  const width = preview
+    ? style === "nav"
+      ? 520
+      : Math.max(480, settings?.arrival_panel_width ?? 920)
+    : Math.max(1, Math.round(window.innerWidth));
+  const rawHeight = Math.max(style === "banner" ? 120 : 160, settings?.arrival_panel_height ?? 280);
+  const styledHeight = style === "banner" ? Math.min(rawHeight, 168) : style === "nav" ? Math.min(Math.max(rawHeight, 160), 220) : rawHeight;
+  const height = preview ? styledHeight : Math.max(1, Math.round(window.innerHeight));
+  root.innerHTML = `<canvas id="mosaic"></canvas>`;
   const canvas = document.querySelector("#mosaic") as HTMLCanvasElement;
-  const source = drawPanel(alert, width, height);
+  const source = drawBoard(alert, width, height, style);
+  canvas.width = source.width;
+  canvas.height = source.height;
+  canvas.style.width = `${width}px`;
+  canvas.style.height = `${height}px`;
   await animate(canvas, source, 36, 1, 0.2, 1, 900);
   await holdWithFx(canvas, source, preview || hudEditing() ? 20000 : 3200, "cyan", (id) => {
     raf = id;
@@ -169,8 +310,10 @@ async function show(alert: BoardAlert) {
 
 const previewParams = new URLSearchParams(location.search);
 const preview = previewParams.get("preview");
+const previewStyle = previewParams.get("style");
 if (preview) {
-  document.body.style.background = "#071018";
+  document.body.classList.add("preview");
+  if (previewStyle) document.body.classList.add(`preview-${previewStyle}`);
   show({
     ship: previewParams.get("ship") || "RSI Aurora Mk I MR",
     role: previewParams.get("role") || "Pilot",

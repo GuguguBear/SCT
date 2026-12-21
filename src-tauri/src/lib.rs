@@ -674,18 +674,34 @@ async fn start_hud_layout(app: AppHandle) -> Result<(), String> {
             let settings = app.state::<AppState>().settings.lock().await.clone();
             place_arrival_window(&window, &settings)?;
             let _ = apply_saved_hud_pos(&app, &window).await;
+        } else if label == "board" {
+            let settings = app.state::<AppState>().settings.lock().await.clone();
+            place_board_window(&window, &settings)?;
+            let _ = apply_saved_hud_pos(&app, &window).await;
         } else if !apply_saved_hud_pos(&app, &window).await? {
             match label {
                 "threat" => place_window(&window, 780.0, 420.0, true)?,
                 "diet" => place_window_left(&window, 420.0, 220.0)?,
                 "door" => place_window_lower(&window, 760.0, 200.0)?,
-                "board" => place_window(&window, 920.0, 280.0, false)?,
                 _ => {}
             }
         }
         window.set_ignore_cursor_events(false).map_err(|e| e.to_string())?;
+        window.set_always_on_top(true).map_err(|e| e.to_string())?;
         window.show().map_err(|e| e.to_string())?;
     }
+    emit_hud_layout_samples(&app);
+    emit_hud_style(&app).await;
+    tokio::time::sleep(std::time::Duration::from_millis(450)).await;
+    if hud_editing(&app) {
+        emit_hud_layout_samples(&app);
+        arrange_hud_layout_windows(&app);
+        emit_hud_style(&app).await;
+    }
+    Ok(())
+}
+
+fn emit_hud_layout_samples(app: &AppHandle) {
     let _ = app.emit(
         "threat-state",
         vec![ThreatAlert {
@@ -700,15 +716,26 @@ async fn start_hud_layout(app: AppHandle) -> Result<(), String> {
     );
     let _ = app.emit(
         "diet-state",
-        vec![crate::diet::DietAlert {
-            id: "hunger".into(),
-            level: "notice".into(),
-            ratio: 0.46,
-            zh: "饥饿提示，当前 46%".into(),
-            en: "Hunger notice, now 46%".into(),
-            voice_zh: String::new(),
-            voice_en: String::new(),
-        }],
+        vec![
+            crate::diet::DietAlert {
+                id: "hunger".into(),
+                level: "notice".into(),
+                ratio: 0.46,
+                zh: "饥饿提示，当前 46%".into(),
+                en: "Hunger notice, now 46%".into(),
+                voice_zh: String::new(),
+                voice_en: String::new(),
+            },
+            crate::diet::DietAlert {
+                id: "thirst".into(),
+                level: "notice".into(),
+                ratio: 0.48,
+                zh: "口渴提示，当前 48%".into(),
+                en: "Thirst notice, now 48%".into(),
+                voice_zh: String::new(),
+                voice_en: String::new(),
+            },
+        ],
     );
     let _ = app.emit(
         "door-alert",
@@ -747,8 +774,110 @@ async fn start_hud_layout(app: AppHandle) -> Result<(), String> {
             voice_en: String::new(),
         },
     );
-    emit_hud_style(&app).await;
-    Ok(())
+}
+
+#[derive(Clone)]
+struct HudBox {
+    label: &'static str,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+}
+
+fn hud_boxes_overlap(a: &HudBox, b: &HudBox) -> bool {
+    let gap = 8;
+    a.x < b.x + b.w + gap && a.x + a.w + gap > b.x && a.y < b.y + b.h + gap && a.y + a.h + gap > b.y
+}
+
+fn clamp_hud_box(item: &mut HudBox, mx: i32, my: i32, mw: i32, mh: i32) -> bool {
+    let max_x = mx + (mw - item.w).max(0);
+    let max_y = my + (mh - item.h).max(0);
+    let next_x = item.x.clamp(mx, max_x);
+    let next_y = item.y.clamp(my, max_y);
+    let moved = next_x != item.x || next_y != item.y;
+    item.x = next_x;
+    item.y = next_y;
+    moved
+}
+
+fn pack_hud_boxes(boxes: &mut [HudBox], x0: i32, y0: i32, width: i32, height: i32) {
+    let mut x = x0;
+    let mut y = y0;
+    let mut row_h = 0;
+    for item in boxes.iter_mut() {
+        if x > x0 && x + item.w > x0 + width {
+            x = x0;
+            y += row_h + 12;
+            row_h = 0;
+        }
+        if y + item.h > y0 + height {
+            y = y0;
+        }
+        item.x = x;
+        item.y = y;
+        x += item.w + 12;
+        row_h = row_h.max(item.h);
+    }
+}
+
+fn arrange_hud_layout_windows(app: &AppHandle) {
+    let Ok(Some(monitor)) = app.primary_monitor() else {
+        return;
+    };
+    let scale = monitor.scale_factor();
+    let mx = (monitor.position().x as f64 / scale).round() as i32 + 12;
+    let my = (monitor.position().y as f64 / scale).round() as i32 + 12;
+    let mw = ((monitor.size().width as f64 / scale).round() as i32 - 24).max(320);
+    let mh = ((monitor.size().height as f64 / scale).round() as i32 - 72).max(320);
+
+    let mut boxes = Vec::new();
+    for label in HUD_LABELS {
+        let Some(window) = app.get_webview_window(label) else {
+            continue;
+        };
+        let Ok(win_scale) = window.scale_factor() else {
+            continue;
+        };
+        let Ok(pos) = window.outer_position() else {
+            continue;
+        };
+        let Ok(size) = window.outer_size() else {
+            continue;
+        };
+        boxes.push(HudBox {
+            label,
+            x: (pos.x as f64 / win_scale).round() as i32,
+            y: (pos.y as f64 / win_scale).round() as i32,
+            w: ((size.width as f64 / win_scale).round() as i32).max(1),
+            h: ((size.height as f64 / win_scale).round() as i32).max(1),
+        });
+    }
+
+    let mut needs_pack = false;
+    for item in &mut boxes {
+        if clamp_hud_box(item, mx, my, mw, mh) {
+            needs_pack = true;
+        }
+    }
+    for i in 0..boxes.len() {
+        for j in 0..i {
+            if hud_boxes_overlap(&boxes[i], &boxes[j]) {
+                needs_pack = true;
+            }
+        }
+    }
+    if needs_pack {
+        pack_hud_boxes(&mut boxes, mx, my, mw, mh);
+    }
+    for item in boxes {
+        let Some(window) = app.get_webview_window(item.label) else {
+            continue;
+        };
+        let _ = window.set_position(Position::Logical(LogicalPosition::new(item.x as f64, item.y as f64)));
+        let _ = window.set_always_on_top(true);
+        let _ = window.show();
+    }
 }
 
 #[tauri::command]
@@ -899,6 +1028,28 @@ fn place_arrival_window(window: &WebviewWindow, settings: &Settings) -> Result<(
     }
 }
 
+fn place_board_window(window: &WebviewWindow, settings: &Settings) -> Result<(), String> {
+    let banner = settings.board_alert_style == "banner";
+    let nav = settings.board_alert_style == "nav";
+    let height = if banner {
+        (settings.arrival_panel_height as f64).clamp(120.0, 168.0)
+    } else if nav {
+        (settings.arrival_panel_height as f64).clamp(160.0, 220.0)
+    } else {
+        settings.arrival_panel_height as f64
+    };
+    if nav {
+        place_window_left(window, 520.0, height)
+    } else {
+        place_window(
+            window,
+            settings.arrival_panel_width as f64,
+            height,
+            banner,
+        )
+    }
+}
+
 fn place_window(window: &WebviewWindow, width: f64, height: f64, top: bool) -> Result<(), String> {
     let _ = window.set_fullscreen(false);
     window
@@ -1030,12 +1181,7 @@ pub async fn show_board(app: &AppHandle, alert: crate::board::BoardAlert) -> Res
     let Some(window) = app.get_webview_window("board") else {
         return Err("err.window".into());
     };
-    place_window(
-        &window,
-        settings.arrival_panel_width as f64,
-        settings.arrival_panel_height as f64,
-        false,
-    )?;
+    place_board_window(&window, &settings)?;
     let _ = apply_saved_hud_pos(&app, &window).await;
     window
         .set_ignore_cursor_events(!hud_editing(&app))

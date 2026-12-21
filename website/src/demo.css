@@ -140,7 +140,30 @@
   background: var(--titlebar);
 }
 .dash { display: flex; flex-direction: column; gap: 8px; }
-.cmd, .settings-tabs, .composer, .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cmd, .composer, .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.settings-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 10px; min-height: 420px; }
+.settings-nav { display: flex; flex-direction: column; gap: 6px; }
+.settings-nav-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.settings-nav-btn small { color: var(--muted); }
+.settings-nav-btn.on { border-color: var(--accent); color: var(--accent); }
+.settings-scroll { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.settings-head h2 { margin: 0; color: var(--accent); font-size: 16px; }
+.settings-head p { margin: 4px 0 0; color: var(--muted); }
+.choice-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.choice { padding: 8px; border: 1px solid var(--line); background: var(--inset); text-align: center; }
+.choice.on { border-color: var(--accent); color: var(--accent); }
 .btn {
   min-height: 28px;
   padding: 0 10px;
@@ -422,6 +445,7 @@
   }
   .demo-prefs select { max-width: none; flex: 1; }
   .grid.cols-4, .sys, .ann-rail, .flight { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .settings-layout, .choice-grid { grid-template-columns: 1fr; }
   .demo-rail { overflow-x: auto; }
   .demo-rail button { flex: 0 0 auto; padding: 0 10px; white-space: nowrap; }
 }
@@ -438,6 +462,7 @@
   }
   .demo-prefs select { max-width: none; flex: 1; }
   .grid.cols-4, .sys, .ann-rail, .flight { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .settings-layout, .choice-grid { grid-template-columns: 1fr; }
   .demo-rail { overflow-x: auto; }
   .demo-rail button { flex: 0 0 auto; padding: 0 10px; white-space: nowrap; }
 }

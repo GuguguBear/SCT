@@ -49,7 +49,7 @@ Star Citizen, Squadron 42, Roberts Space Industries, Cloud Imperium Games, and r
 
 - Connects to the game's local telemetry service (default `127.0.0.1:2942`)
 - Live instruments for flight, ship, pilot, and contract
-- In-game overlay
+- In-game overlay with panel, compact, holo, and flight-strip styles
 - Triggers only official actions the game currently allows
 - AI assistant through a local OpenAI-compatible endpoint, or a cloud endpoint configured by the player
 - Voice input and spoken replies

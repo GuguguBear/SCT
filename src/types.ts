@@ -102,6 +102,7 @@ export type SettingsView = {
   state_voice_enabled: boolean;
   state_voice_items: string[];
   board_alert_enabled: boolean;
+  board_alert_style: "panel" | "holo" | "banner" | "nav";
   board_voice_enabled: boolean;
   door_alert_enabled: boolean;
   auto_update_enabled: boolean;

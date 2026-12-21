@@ -49,7 +49,7 @@ Star Citizen、Squadron 42、Roberts Space Industries、Cloud Imperium Games 及
 
 - 連接遊戲本機遙測服務（預設 `127.0.0.1:2942`）
 - 即時儀表：飛行、艦船、飛行員、合約
-- 遊戲覆蓋層
+- 遊戲覆蓋層，可換面板、緊湊、全息或飛行橫條
 - 僅觸發遊戲目前開放的官方允許動作
 - AI 助手：本機 OpenAI 相容介面，或由玩家自行設定的雲端介面
 - 語音輸入與回覆朗讀

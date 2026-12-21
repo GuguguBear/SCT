@@ -49,7 +49,7 @@ Star Citizen, Squadron 42, Roberts Space Industries, Cloud Imperium Games 及相
 
 - 连接游戏本机遥测服务（默认 `127.0.0.1:2942`）
 - 实时仪表：飞行、舰船、飞行员、合同
-- 游戏覆盖层
+- 游戏覆盖层，可换面板、紧凑、全息或飞行横条
 - 仅触发游戏当前开放的官方允许动作
 - AI 助手：本地 OpenAI 兼容接口，或由玩家自行配置的云端接口
 - 语音输入与回复朗读

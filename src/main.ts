@@ -974,6 +974,15 @@ function settingsPane() {
           t("settings.sec.boardLead"),
           `<div class="form">
             ${toggleField("board-alert", s?.board_alert_enabled !== false, t("settings.board"))}
+            <div class="set-deps ${s?.board_alert_enabled === false ? "is-off" : ""}" data-deps="board-alert">
+              <div class="set-label">${t("settings.boardStyle")}</div>
+              ${choiceField("board-style", s?.board_alert_style ?? "panel", [
+                { value: "panel", label: t("settings.boardStyle.panel"), hint: t("settings.boardStyle.panelHint") },
+                { value: "holo", label: t("settings.boardStyle.holo"), hint: t("settings.boardStyle.holoHint") },
+                { value: "banner", label: t("settings.boardStyle.banner"), hint: t("settings.boardStyle.bannerHint") },
+                { value: "nav", label: t("settings.boardStyle.nav"), hint: t("settings.boardStyle.navHint") },
+              ], "cols-4")}
+            </div>
             ${toggleField("door-alert", s?.door_alert_enabled !== false, t("settings.doorAlert"))}
             <p class="muted">${t("settings.voiceOnVoiceTab")}</p>
           </div>`,
@@ -1859,6 +1868,7 @@ function settingsPatch() {
     state_voice_enabled: settings?.state_voice_enabled ?? true,
     state_voice_items: settings?.state_voice_items ?? DEFAULT_STATE_VOICE_ITEMS,
     board_alert_enabled: flag("board-alert", settings?.board_alert_enabled ?? true),
+    board_alert_style: (text("board-style", settings?.board_alert_style ?? "panel") || "panel") as SettingsView["board_alert_style"],
     board_voice_enabled: settings?.board_voice_enabled ?? true,
     door_alert_enabled: flag("door-alert", settings?.door_alert_enabled ?? true),
     auto_update_enabled: flag("auto-update", settings?.auto_update_enabled ?? true),
@@ -2036,7 +2046,7 @@ function bindSettingsAutosave() {
     const target = event.target as HTMLElement | null;
     if (!target || target.id.startsWith("voice-filter") || target.id === "callout-search") return;
     if (target.id === "ai-mode") return;
-    if (target.id === "arrival-alert" || target.id === "threshold-alert" || target.id === "diet-alert") {
+    if (target.id === "arrival-alert" || target.id === "board-alert" || target.id === "threshold-alert" || target.id === "diet-alert") {
       syncSettingsDeps(target.id, (target as HTMLInputElement).checked);
     }
     if (target.id === "overlay-locked") {
