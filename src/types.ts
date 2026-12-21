@@ -74,6 +74,8 @@ export type SettingsView = {
   overlay_width: number;
   overlay_height: number;
   hud_opacity: number;
+  hud_snap_enabled: boolean;
+  hud_snap_mode: "edge" | "mutual" | "both";
   arrival_alert_enabled: boolean;
   arrival_kinds: string[];
   arrival_voice_enabled: boolean;

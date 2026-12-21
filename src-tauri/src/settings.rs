@@ -129,6 +129,10 @@ pub struct Settings {
     #[serde(default = "default_hud_opacity")]
     pub hud_opacity: f32,
     #[serde(default)]
+    pub hud_snap_enabled: bool,
+    #[serde(default = "default_hud_snap_mode")]
+    pub hud_snap_mode: String,
+    #[serde(default)]
     pub hud_positions: BTreeMap<String, HudPos>,
 }
 
@@ -227,6 +231,8 @@ impl Default for Settings {
             diet_warn: 0.25,
             diet_critical: 0.10,
             hud_opacity: 1.0,
+            hud_snap_enabled: false,
+            hud_snap_mode: default_hud_snap_mode(),
             hud_positions: BTreeMap::new(),
         }
     }
@@ -341,6 +347,8 @@ impl Settings {
             diet_warn: self.diet_warn,
             diet_critical: self.diet_critical,
             hud_opacity: self.hud_opacity,
+            hud_snap_enabled: self.hud_snap_enabled,
+            hud_snap_mode: normalize_hud_snap_mode(&self.hud_snap_mode),
             hud_positions: self.hud_positions.clone(),
         }
     }
@@ -427,6 +435,8 @@ pub struct SettingsView {
     pub diet_warn: f32,
     pub diet_critical: f32,
     pub hud_opacity: f32,
+    pub hud_snap_enabled: bool,
+    pub hud_snap_mode: String,
     pub hud_positions: BTreeMap<String, HudPos>,
 }
 
@@ -510,6 +520,8 @@ pub struct SettingsPatch {
     pub diet_warn: Option<f32>,
     pub diet_critical: Option<f32>,
     pub hud_opacity: Option<f32>,
+    pub hud_snap_enabled: Option<bool>,
+    pub hud_snap_mode: Option<String>,
     pub hud_positions: Option<BTreeMap<String, HudPos>>,
 }
 
@@ -782,6 +794,12 @@ pub fn apply_patch(settings: &mut Settings, patch: SettingsPatch) {
     if let Some(v) = patch.hud_opacity {
         settings.hud_opacity = v.clamp(0.25, 1.0);
     }
+    if let Some(v) = patch.hud_snap_enabled {
+        settings.hud_snap_enabled = v;
+    }
+    if let Some(v) = patch.hud_snap_mode {
+        settings.hud_snap_mode = normalize_hud_snap_mode(&v);
+    }
     if let Some(v) = patch.hud_positions {
         settings.hud_positions = v;
     }
@@ -845,6 +863,7 @@ pub fn resolve_voice_defaults(settings: &mut Settings) {
     settings.threat_alert_style = normalize_threat_alert_style(&settings.threat_alert_style);
     settings.arrival_alert_style = normalize_arrival_alert_style(&settings.arrival_alert_style);
     settings.board_alert_style = normalize_board_alert_style(&settings.board_alert_style);
+    settings.hud_snap_mode = normalize_hud_snap_mode(&settings.hud_snap_mode);
 }
 
 fn is_legacy_default_voice(id: &str) -> bool {
@@ -1185,6 +1204,17 @@ fn default_tenth() -> f32 {
 
 fn default_hud_opacity() -> f32 {
     1.0
+}
+
+fn default_hud_snap_mode() -> String {
+    "both".into()
+}
+
+pub fn normalize_hud_snap_mode(value: &str) -> String {
+    match value {
+        "edge" | "mutual" | "both" => value.into(),
+        _ => "both".into(),
+    }
 }
 
 fn normalize_diet_thresholds(settings: &mut Settings) {

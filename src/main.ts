@@ -888,6 +888,15 @@ function settingsPane() {
               { value: "strip", label: t("settings.overlayStyle.strip"), hint: t("settings.overlayStyle.stripHint") },
             ], "cols-4")}
             ${pctSlider("hud-opacity", t("settings.hudOpacity"), 0.25, 1, 0.05, s?.hud_opacity ?? 1)}
+            ${toggleField("hud-snap", Boolean(s?.hud_snap_enabled), t("settings.hudSnap"), t("settings.hudSnapHelp"))}
+            <div class="set-deps ${s?.hud_snap_enabled ? "" : "is-off"}" data-deps="hud-snap">
+              <div class="set-label">${t("settings.hudSnapMode")}</div>
+              ${choiceField("hud-snap-mode", s?.hud_snap_mode ?? "both", [
+                { value: "edge", label: t("settings.hudSnapMode.edge"), hint: t("settings.hudSnapMode.edgeHint") },
+                { value: "mutual", label: t("settings.hudSnapMode.mutual"), hint: t("settings.hudSnapMode.mutualHint") },
+                { value: "both", label: t("settings.hudSnapMode.both"), hint: t("settings.hudSnapMode.bothHint") },
+              ], "cols-3")}
+            </div>
             <div class="set-label">${t("settings.sec.place")}</div>
             <div class="set-geo">
               <label>${t("settings.overlayX")}<input id="overlay-x" type="number" value="${s?.overlay_x ?? 24}" /></label>
@@ -1844,6 +1853,8 @@ function settingsPatch() {
         }
       : {}),
     hud_opacity: num("hud-opacity", settings?.hud_opacity ?? 1),
+    hud_snap_enabled: flag("hud-snap", settings?.hud_snap_enabled ?? false),
+    hud_snap_mode: (text("hud-snap-mode", settings?.hud_snap_mode ?? "both") || "both") as SettingsView["hud_snap_mode"],
     overlay_style: (text("overlay-style", settings?.overlay_style ?? "panel") || "panel") as SettingsView["overlay_style"],
     arrival_alert_enabled: flag("arrival-alert", settings?.arrival_alert_enabled ?? false),
     arrival_kinds: app.querySelector("[data-arrival-kind]")
@@ -2057,7 +2068,7 @@ function bindSettingsAutosave() {
     const target = event.target as HTMLElement | null;
     if (!target || target.id.startsWith("voice-filter") || target.id === "callout-search") return;
     if (target.id === "ai-mode") return;
-    if (target.id === "arrival-alert" || target.id === "board-alert" || target.id === "threshold-alert" || target.id === "diet-alert") {
+    if (target.id === "arrival-alert" || target.id === "board-alert" || target.id === "threshold-alert" || target.id === "diet-alert" || target.id === "hud-snap") {
       syncSettingsDeps(target.id, (target as HTMLInputElement).checked);
     }
     if (target.id === "overlay-locked") {

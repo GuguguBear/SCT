@@ -26,6 +26,7 @@ use crate::watch::{DoorAlert, ThreatAlert, WatchState};
 use parking_lot::Mutex as SyncMutex;
 use sc_telemetry_client::Link;
 use sc_telemetry_mock::MockServer;
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, Position, Size,
@@ -36,6 +37,8 @@ use tokio::sync::Mutex;
 static OVERLAY_READY: AtomicBool = AtomicBool::new(false);
 static ARRIVAL_SHOW: AtomicU64 = AtomicU64::new(0);
 static BOARD_SHOW: AtomicU64 = AtomicU64::new(0);
+static HUD_SNAP_BUSY: AtomicBool = AtomicBool::new(false);
+static HUD_MOVE_GEN: SyncMutex<BTreeMap<String, u64>> = SyncMutex::new(BTreeMap::new());
 
 pub struct AppState {
     pub settings: Mutex<Settings>,
@@ -630,6 +633,159 @@ async fn apply_saved_hud_pos(app: &AppHandle, window: &WebviewWindow) -> Result<
         .set_position(Position::Logical(LogicalPosition::new(pos.x as f64, pos.y as f64)))
         .map_err(|e| e.to_string())?;
     Ok(true)
+}
+
+const HUD_SNAP_GAP: i32 = 18;
+
+fn hud_monitor_bounds(window: &WebviewWindow) -> Option<(i32, i32, i32, i32)> {
+    let monitor = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten())?;
+    let scale = monitor.scale_factor();
+    let mx = (monitor.position().x as f64 / scale).round() as i32;
+    let my = (monitor.position().y as f64 / scale).round() as i32;
+    let mw = ((monitor.size().width as f64 / scale).round() as i32).max(1);
+    let mh = ((monitor.size().height as f64 / scale).round() as i32).max(1);
+    Some((mx, my, mw, mh))
+}
+
+fn hud_window_box(window: &WebviewWindow, label: &'static str) -> Option<HudBox> {
+    let scale = window.scale_factor().ok()?;
+    let pos = window.outer_position().ok()?;
+    let size = window.outer_size().ok()?;
+    Some(HudBox {
+        label,
+        x: (pos.x as f64 / scale).round() as i32,
+        y: (pos.y as f64 / scale).round() as i32,
+        w: ((size.width as f64 / scale).round() as i32).max(1),
+        h: ((size.height as f64 / scale).round() as i32).max(1),
+    })
+}
+
+fn move_hud_window(window: &WebviewWindow, x: i32, y: i32) {
+    HUD_SNAP_BUSY.store(true, Ordering::SeqCst);
+    let _ = window.set_position(Position::Logical(LogicalPosition::new(x as f64, y as f64)));
+    HUD_SNAP_BUSY.store(false, Ordering::SeqCst);
+}
+
+fn clamp_hud_window_to_monitor(app: &AppHandle, label: &str) {
+    let Some(window) = app.get_webview_window(label) else {
+        return;
+    };
+    let Some(mut item) = HUD_LABELS
+        .iter()
+        .copied()
+        .find(|name| *name == label)
+        .and_then(|name| hud_window_box(&window, name))
+    else {
+        return;
+    };
+    let Some((mx, my, mw, mh)) = hud_monitor_bounds(&window) else {
+        return;
+    };
+    if clamp_hud_box(&mut item, mx, my, mw, mh) {
+        move_hud_window(&window, item.x, item.y);
+    }
+}
+
+fn nearer_snap(current: i32, candidate: i32, best: &mut Option<(i32, i32)>) {
+    let dist = (candidate - current).abs();
+    if dist == 0 || dist > HUD_SNAP_GAP {
+        return;
+    }
+    if best.map(|(_, best_dist)| dist < best_dist).unwrap_or(true) {
+        *best = Some((candidate, dist));
+    }
+}
+
+async fn snap_hud_window(app: &AppHandle, label: &str) {
+    let Some(window) = app.get_webview_window(label) else {
+        return;
+    };
+    let Some(mut item) = HUD_LABELS
+        .iter()
+        .copied()
+        .find(|name| *name == label)
+        .and_then(|name| hud_window_box(&window, name))
+    else {
+        return;
+    };
+    let Some((mx, my, mw, mh)) = hud_monitor_bounds(&window) else {
+        return;
+    };
+    clamp_hud_box(&mut item, mx, my, mw, mh);
+    let state = app.state::<AppState>();
+    let settings = state.settings.lock().await;
+    let snap_on = settings.hud_snap_enabled;
+    let mode = crate::settings::normalize_hud_snap_mode(&settings.hud_snap_mode);
+    drop(settings);
+    if snap_on {
+        let mut best_x = None;
+        let mut best_y = None;
+        if mode == "edge" || mode == "both" {
+            nearer_snap(item.x, mx, &mut best_x);
+            nearer_snap(item.x, mx + mw - item.w, &mut best_x);
+            nearer_snap(item.y, my, &mut best_y);
+            nearer_snap(item.y, my + mh - item.h, &mut best_y);
+        }
+        if mode == "mutual" || mode == "both" {
+            for other_label in HUD_LABELS {
+                if other_label == label {
+                    continue;
+                }
+                let Some(other_window) = app.get_webview_window(other_label) else {
+                    continue;
+                };
+                if !other_window.is_visible().unwrap_or(false) {
+                    continue;
+                }
+                let Some(other) = hud_window_box(&other_window, other_label) else {
+                    continue;
+                };
+                nearer_snap(item.x, other.x, &mut best_x);
+                nearer_snap(item.x, other.x + other.w - item.w, &mut best_x);
+                nearer_snap(item.x, other.x + other.w, &mut best_x);
+                nearer_snap(item.x, other.x - item.w, &mut best_x);
+                nearer_snap(item.y, other.y, &mut best_y);
+                nearer_snap(item.y, other.y + other.h - item.h, &mut best_y);
+                nearer_snap(item.y, other.y + other.h, &mut best_y);
+                nearer_snap(item.y, other.y - item.h, &mut best_y);
+            }
+        }
+        if let Some((x, _)) = best_x {
+            item.x = x;
+        }
+        if let Some((y, _)) = best_y {
+            item.y = y;
+        }
+        clamp_hud_box(&mut item, mx, my, mw, mh);
+    }
+    let Ok((x, y)) = window_logical_pos(&window) else {
+        return;
+    };
+    if x != item.x || y != item.y {
+        move_hud_window(&window, item.x, item.y);
+    }
+}
+
+fn schedule_hud_snap(app: AppHandle, label: String) {
+    let gen = {
+        let mut map = HUD_MOVE_GEN.lock();
+        let next = map.get(&label).copied().unwrap_or(0) + 1;
+        map.insert(label.clone(), next);
+        next
+    };
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(160)).await;
+        let latest = HUD_MOVE_GEN.lock().get(&label).copied().unwrap_or(0);
+        if latest != gen {
+            return;
+        }
+        snap_hud_window(&app, &label).await;
+        persist_hud_pos(&app, &label).await;
+    });
 }
 
 async fn persist_hud_pos(app: &AppHandle, label: &str) {
@@ -1504,6 +1660,10 @@ pub fn run() {
                 if matches!(event, tauri::WindowEvent::Moved(_)) {
                     let handle = window.app_handle().clone();
                     let label = window.label().to_string();
+                    if !HUD_SNAP_BUSY.load(Ordering::SeqCst) {
+                        clamp_hud_window_to_monitor(&handle, &label);
+                        schedule_hud_snap(handle.clone(), label.clone());
+                    }
                     tauri::async_runtime::spawn(async move {
                         persist_hud_pos(&handle, &label).await;
                     });
