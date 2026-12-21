@@ -20,10 +20,19 @@ const root = document.querySelector("#overlay")!;
 let locked = true;
 let snapshot: Snapshot | null = null;
 let fields = ["speed", "alt", "heading", "h2_fuel", "qt_fuel", "shields", "hull", "master_mode"];
+let style: "panel" | "compact" | "holo" | "strip" = "panel";
 let shellKey = "";
 
+const previewParams = new URLSearchParams(location.search);
+const preview = previewParams.get("preview");
+const previewStyle = previewParams.get("style");
+
+function normalizeStyle(value?: string | null): "panel" | "compact" | "holo" | "strip" {
+  return value === "compact" || value === "holo" || value === "strip" ? value : "panel";
+}
+
 function overlayKey() {
-  return `${getLang()}|${getTheme()}|${locked ? 1 : 0}|${fields.join(",")}|${live() ? 1 : 0}|${snapshot?.dead ? 1 : 0}|${visibleFaces().join(",")}|${shieldLayout(snapshot)}`;
+  return `${getLang()}|${getTheme()}|${style}|${locked ? 1 : 0}|${fields.join(",")}|${live() ? 1 : 0}|${snapshot?.dead ? 1 : 0}|${visibleFaces().join(",")}|${shieldLayout(snapshot)}`;
 }
 
 function visibleFaces() {
@@ -116,7 +125,7 @@ function render() {
   const chips = [...picked(CHIPS).filter((id) => id !== "master_mode"), ...leftover()];
   const mode = fields.includes("master_mode") && live() ? modeTone() : "";
   root.innerHTML = `
-    <div class="hud ${locked ? "locked" : "editing"} ${live() ? "" : "offline"}" ${drag}>
+    <div class="hud style-${style} ${locked ? "locked" : "editing"} ${live() ? "" : "offline"}" ${drag}>
       <div class="top" ${drag}>
         <div class="brand">
           <div class="title">SCT</div>
@@ -218,12 +227,14 @@ async function syncLock() {
   const settings = await api.getSettings().catch(() => null);
   const nextLocked = settings?.overlay_locked ?? true;
   const nextFields = settings?.overlay_fields?.length ? settings.overlay_fields : fields;
+  const nextStyle = preview ? normalizeStyle(previewStyle) : normalizeStyle(settings?.overlay_style);
   const nextLang = normalizeLang(settings?.ui_language);
   const nextTheme = settings?.ui_theme;
   applyTheme(nextTheme);
-  const changed = nextLocked !== locked || nextFields.join(",") !== fields.join(",") || nextLang !== getLang();
+  const changed = nextLocked !== locked || nextFields.join(",") !== fields.join(",") || nextLang !== getLang() || nextStyle !== style;
   locked = nextLocked;
   fields = nextFields;
+  style = nextStyle;
   setLang(nextLang);
   if (changed) render();
   else fitWindowTo(".hud").catch(() => undefined);
@@ -235,21 +246,87 @@ root.addEventListener("pointerdown", (event) => {
   getCurrentWindow().startDragging().catch(() => undefined);
 });
 
-render();
-syncLock().catch(() => undefined);
-api.getSnapshot().then((next) => {
-  snapshot = next;
-  paint();
-}).catch(() => undefined);
-onTelemetry((next) => {
-  snapshot = next;
-  paint();
-});
-onOverlayConfig((config) => {
-  locked = config.locked;
+function previewSnapshot(): Snapshot {
+  const reading = (id: string, text: string, number: number | null = null, max: number | null = null) => ({
+    id,
+    label: id,
+    long_label: id,
+    text,
+    number,
+    max,
+    group: "flight",
+  });
+  const by_id = {
+    speed: reading("speed", "186 m/s", 186),
+    alt: reading("alt", "1240 m", 1240),
+    radar_alt: reading("radar_alt", "1180 m", 1180),
+    heading: reading("heading", "274", 274),
+    h2_fuel: reading("h2_fuel", "0.82", 0.82, 1),
+    qt_fuel: reading("qt_fuel", "0.64", 0.64, 1),
+    shields: reading("shields", "1", 1, 1),
+    hull: reading("hull", "1", 1, 1),
+    health: reading("health", "1", 1, 1),
+    oxygen: reading("oxygen", "0.96", 0.96, 1),
+    shield_front: reading("shield_front", "1", 1, 1),
+    shield_back: reading("shield_back", "1", 1, 1),
+    master_mode: reading("master_mode", "SCM"),
+    gear: reading("gear", "RETRACTED"),
+    qt_state: reading("qt_state", "IDLE"),
+    qt_dest: reading("qt_dest", "Port Olisar"),
+    qt_eta: reading("qt_eta", "—"),
+  };
+  return {
+    status: "connected",
+    last_error: null,
+    demo: true,
+    sequence: 1,
+    game_state: "in_game",
+    menu_open: false,
+    locomotion: "SEATED",
+    crew_role: "PILOT",
+    operator_mode: "COMBAT",
+    player_name: "Preview",
+    location: "Port Olisar",
+    location_id: "preview",
+    location_path: "Stanton / Crusader",
+    location_hops: [],
+    armistice: false,
+    vehicle_name: "Aegis Avenger Titan",
+    dead: false,
+    contract: null,
+    fields: Object.values(by_id),
+    by_id,
+    actions: [],
+  };
+}
+
+if (preview) {
+  document.body.classList.add("preview");
+  style = normalizeStyle(previewStyle);
+  fields = ["speed", "alt", "radar_alt", "heading", "h2_fuel", "qt_fuel", "shields", "hull", "health", "oxygen", "shield_front", "shield_back", "master_mode", "gear", "qt_state", "qt_dest"];
+  snapshot = previewSnapshot();
+  setLang("zh-CN");
+  applyTheme("lime");
   render();
-}).catch(() => undefined);
-getCurrentWindow().setAlwaysOnTop(true).catch(() => undefined);
-window.setInterval(() => {
+} else {
+  render();
   syncLock().catch(() => undefined);
-}, 1500);
+  api.getSnapshot().then((next) => {
+    snapshot = next;
+    paint();
+  }).catch(() => undefined);
+  onTelemetry((next) => {
+    snapshot = next;
+    paint();
+  });
+}
+if (!preview) {
+  onOverlayConfig((config) => {
+    locked = config.locked;
+    render();
+  }).catch(() => undefined);
+  getCurrentWindow().setAlwaysOnTop(true).catch(() => undefined);
+  window.setInterval(() => {
+    syncLock().catch(() => undefined);
+  }, 1500);
+}

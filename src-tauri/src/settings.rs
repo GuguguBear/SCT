@@ -92,6 +92,8 @@ pub struct Settings {
     pub auto_reconnect: bool,
     #[serde(default = "default_overlay_fields")]
     pub overlay_fields: Vec<String>,
+    #[serde(default = "default_overlay_style")]
+    pub overlay_style: String,
     #[serde(default)]
     pub quick_actions: Vec<String>,
     #[serde(default = "default_favorites_hotkey")]
@@ -205,6 +207,7 @@ impl Default for Settings {
             setup_done: false,
             auto_reconnect: true,
             overlay_fields: default_overlay_fields(),
+            overlay_style: default_overlay_style(),
             quick_actions: Vec::new(),
             favorites_hotkey: default_favorites_hotkey(),
             favorites_menu_style: default_favorites_menu_style(),
@@ -317,6 +320,7 @@ impl Settings {
             setup_done: self.setup_done,
             auto_reconnect: self.auto_reconnect,
             overlay_fields: normalize_overlay_fields(&self.overlay_fields),
+            overlay_style: normalize_overlay_style(&self.overlay_style),
             quick_actions: self.quick_actions.clone(),
             favorites_hotkey: normalize_favorites_hotkey(&self.favorites_hotkey),
             favorites_menu_style: normalize_favorites_menu_style(&self.favorites_menu_style),
@@ -401,6 +405,7 @@ pub struct SettingsView {
     pub setup_done: bool,
     pub auto_reconnect: bool,
     pub overlay_fields: Vec<String>,
+    pub overlay_style: String,
     pub quick_actions: Vec<String>,
     pub favorites_hotkey: String,
     pub favorites_menu_style: String,
@@ -482,6 +487,7 @@ pub struct SettingsPatch {
     pub setup_done: Option<bool>,
     pub auto_reconnect: Option<bool>,
     pub overlay_fields: Option<Vec<String>>,
+    pub overlay_style: Option<String>,
     pub quick_actions: Option<Vec<String>>,
     pub favorites_hotkey: Option<String>,
     pub favorites_menu_style: Option<String>,
@@ -715,6 +721,9 @@ pub fn apply_patch(settings: &mut Settings, patch: SettingsPatch) {
     if let Some(v) = patch.overlay_fields {
         settings.overlay_fields = normalize_overlay_fields(&v);
     }
+    if let Some(v) = patch.overlay_style {
+        settings.overlay_style = normalize_overlay_style(&v);
+    }
     if let Some(v) = patch.quick_actions {
         settings.quick_actions = v.into_iter().filter(|item| !item.trim().is_empty()).take(16).collect();
     }
@@ -818,6 +827,7 @@ pub fn resolve_voice_defaults(settings: &mut Settings) {
     }
     settings.sync_callout_items();
     settings.overlay_fields = normalize_overlay_fields(&settings.overlay_fields);
+    settings.overlay_style = normalize_overlay_style(&settings.overlay_style);
     if settings.quick_actions.len() > 16 {
         settings.quick_actions.truncate(16);
     }
@@ -1089,6 +1099,19 @@ pub fn normalize_arrival_alert_style(value: &str) -> String {
 
 fn default_threat_alert_style() -> String {
     "panel".into()
+}
+
+fn default_overlay_style() -> String {
+    "panel".into()
+}
+
+pub fn normalize_overlay_style(value: &str) -> String {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "compact" => "compact".into(),
+        "holo" => "holo".into(),
+        "strip" => "strip".into(),
+        _ => "panel".into(),
+    }
 }
 
 pub fn normalize_threat_alert_style(value: &str) -> String {

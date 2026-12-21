@@ -96,6 +96,7 @@ let awaitingConnect = false;
 let linkWanted = false;
 let shellKey = "";
 let settingsTab: SettingsTab = "link";
+let calloutFilter = "";
 let flightLog: FlightSummary | null = null;
 let flightLogKey = "";
 let thresholdAlert: ThresholdAlert | null = null;
@@ -745,14 +746,69 @@ function tabletUrlList(urls: string[]) {
     .join("");
 }
 
+const SETTINGS_TABS: SettingsTab[] = ["link", "overlay", "alerts", "callouts", "voice", "ai", "update", "about"];
+
+function setCard(title: string, lead: string, body: string) {
+  return `<section class="panel set-card">
+    <div class="panel-h set-card-h">
+      <div>
+        <h2>${title}</h2>
+        ${lead ? `<p>${lead}</p>` : ""}
+      </div>
+    </div>
+    <div class="panel-b">${body}</div>
+  </section>`;
+}
+
+function toggleField(id: string, checked: boolean, title: string, hint = "") {
+  return `<label class="set-toggle">
+    <input id="${id}" type="checkbox" ${checked ? "checked" : ""} />
+    <span>
+      <b>${title}</b>
+      ${hint ? `<small>${hint}</small>` : ""}
+    </span>
+  </label>`;
+}
+
+function choiceField(id: string, value: string, options: { value: string; label: string; hint?: string }[], cols = "") {
+  return `<div class="set-choice ${cols}" data-choice="${id}">
+    <input type="hidden" id="${id}" value="${escapeHtml(value)}" />
+    ${options
+      .map(
+        (opt) => `<button type="button" class="set-choice-btn${opt.value === value ? " on" : ""}" data-choice-value="${escapeHtml(opt.value)}">
+          <b>${opt.label}</b>
+          ${opt.hint ? `<small>${opt.hint}</small>` : ""}
+        </button>`,
+      )
+      .join("")}
+  </div>`;
+}
+
+function pctSlider(id: string, label: string, min: number, max: number, step: number, value: number) {
+  return `<label class="set-slider">
+    <span>${label}</span>
+    <input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${value}" data-range-pct />
+    <b data-range-value>${pctText(value)}</b>
+  </label>`;
+}
+
 function settingsPage() {
   return `
     <div class="settings-layout">
-      <div class="settings-tabs">
-        ${(["link", "overlay", "alerts", "callouts", "voice", "ai", "update", "about"] as SettingsTab[]).map((tab) => `<button class="btn ${settingsTab === tab ? "primary" : ""}" data-settings-tab="${tab}">${t(`settings.tab.${tab}`)}</button>`).join("")}
+      <aside class="settings-nav" aria-label="${t("settings.navAria")}">
+        ${SETTINGS_TABS.map((tab) => `<button class="settings-nav-btn ${settingsTab === tab ? "on" : ""}" type="button" data-settings-tab="${tab}">
+          <b>${t(`settings.tab.${tab}`)}</b>
+          <small>${t(`settings.tabLead.${tab}`)}</small>
+        </button>`).join("")}
         ${settingsTab === "about" ? "" : `<span class="muted settings-save" id="settings-save-status">${settingsSaveStatus || t("settings.autosave")}</span>`}
+      </aside>
+      <div class="settings-scroll">
+        <header class="settings-head">
+          <h2>${t(`settings.tab.${settingsTab}`)}</h2>
+          <p>${t(`settings.tabLead.${settingsTab}`)}</p>
+        </header>
+        ${settingsPane()}
       </div>
-      <div class="settings-scroll">${settingsPane()}</div>
     </div>
   `;
 }
@@ -762,134 +818,196 @@ function calloutsPane(s: SettingsView | null) {
   const lang = s?.callout_lang ?? "ui";
   const groups: CalloutGroup[] = ["arrival", "board", "threat", "threshold", "diet", "state"];
   return `<div class="settings-pane callout-settings">
-    ${panel(
-      t("settings.tab.callouts"),
+    ${setCard(
+      t("settings.sec.calloutLang"),
+      t("settings.sec.calloutLangLead"),
       `<div class="form">
-        <label>${t("settings.calloutLang")}
-          <select id="callout-lang">
-            <option value="ui" ${lang === "ui" ? "selected" : ""}>${t("settings.calloutLangUi")}</option>
-            <option value="zh" ${lang === "zh" ? "selected" : ""}>${t("settings.voiceZh")}</option>
-            <option value="en" ${lang === "en" ? "selected" : ""}>${t("settings.voiceEn")}</option>
-            <option value="both" ${lang === "both" ? "selected" : ""}>${t("settings.voiceBoth")}</option>
-          </select>
-        </label>
+        ${choiceField("callout-lang", lang, [
+          { value: "ui", label: t("settings.calloutLangUi") },
+          { value: "zh", label: t("settings.voiceZh") },
+          { value: "en", label: t("settings.voiceEn") },
+          { value: "both", label: t("settings.voiceBoth") },
+        ], "cols-4")}
         <p class="muted">${t("settings.calloutLangHelp")}</p>
         <p class="muted">${t("settings.calloutHelp")}</p>
+        <label>${t("settings.calloutSearch")}<input id="callout-search" value="${escapeHtml(calloutFilter)}" placeholder="${t("settings.calloutSearch")}" /></label>
       </div>`,
     )}
-    ${groups.map((group) => panel(
-      t(`settings.calloutGroup.${group}`),
-      `<div class="callout-grid">
-        ${CALLOUTS.filter((item) => item.group === group).map((item) => {
-          const line = calloutLine(getLang(), item.id);
-          return `<label class="callout-card">
-            <input type="checkbox" data-callout="${item.id}" ${enabled.has(item.id) ? "checked" : ""} />
-            <span>
-              <b>${escapeHtml(line.say)}</b>
-              <small>${escapeHtml(line.meaning)}</small>
-            </span>
-          </label>`;
-        }).join("")}
-      </div>`,
-    )).join("")}
+    <p class="muted" id="callout-empty" hidden>${t("settings.calloutEmpty")}</p>
+    ${groups.map((group) => {
+      const items = CALLOUTS.filter((item) => item.group === group);
+      const on = items.filter((item) => enabled.has(item.id)).length;
+      return `<section class="panel set-card" data-callout-group="${group}">
+        <div class="panel-h set-card-h callout-group-h">
+          <div>
+            <h2>${t(`settings.calloutGroup.${group}`)}</h2>
+            <p data-callout-count>${t("settings.calloutCount", { on, total: items.length })}</p>
+          </div>
+          <div class="toolbar">
+            <button class="btn" type="button" data-callout-all="${group}">${t("settings.calloutAll")}</button>
+            <button class="btn" type="button" data-callout-none="${group}">${t("settings.calloutNone")}</button>
+          </div>
+        </div>
+        <div class="panel-b">
+          <div class="callout-grid">
+            ${items.map((item) => {
+              const line = calloutLine(getLang(), item.id);
+              return `<label class="callout-card" data-callout-card data-callout-text="${escapeHtml(`${line.say} ${line.meaning}`)}">
+                <input type="checkbox" data-callout="${item.id}" ${enabled.has(item.id) ? "checked" : ""} />
+                <span>
+                  <b>${escapeHtml(line.say)}</b>
+                  <small>${escapeHtml(line.meaning)}</small>
+                </span>
+              </label>`;
+            }).join("")}
+          </div>
+        </div>
+      </section>`;
+    }).join("")}
   </div>`;
 }
 
 function settingsPane() {
   const s = settings;
   if (settingsTab === "overlay") {
-    return `<div class="settings-pane cols">
-      ${panel(
-        t("panel.overlayPlace"),
-        `<div class="form">
-          <label class="check"><input id="overlay-enabled" type="checkbox" ${s?.overlay_enabled ? "checked" : ""} />${t("settings.overlay")}</label>
-          <label class="check"><input id="overlay-locked" type="checkbox" ${s?.overlay_locked !== false ? "checked" : ""} />${t("settings.overlayLock")}</label>
-          <label>${t("settings.overlayX")}<input id="overlay-x" type="number" value="${s?.overlay_x ?? 24}" /></label>
-          <label>${t("settings.overlayY")}<input id="overlay-y" type="number" value="${s?.overlay_y ?? 24}" /></label>
-          <label>${t("settings.overlayW")}<input id="overlay-width" type="number" min="280" max="900" value="${s?.overlay_width ?? 460}" /></label>
-          <label>${t("settings.overlayH")}<input id="overlay-height" type="number" min="160" max="640" value="${s?.overlay_height ?? 280}" /></label>
-          <div class="toolbar">
-            <button class="btn" id="overlay-unlock">${t("settings.unlock")}</button>
-            <button class="btn primary" id="overlay-lock">${t("settings.lock")}</button>
-          </div>
-          <label>${t("settings.hudOpacity")} <input id="hud-opacity" type="range" min="0.25" max="1" step="0.05" value="${s?.hud_opacity ?? 1}" data-range-pct /> <span data-range-value>${pctText(s?.hud_opacity ?? 1)}</span></label>
-          <div class="toolbar">
-            <button class="btn" id="hud-layout-start">${t("settings.hudLayout")}</button>
-            <button class="btn primary" id="hud-layout-done">${t("settings.hudLayoutDone")}</button>
-          </div>
-          <p class="muted">${t("settings.hudLayoutHelp")}</p>
-          <p class="muted">${t("settings.overlayHelp")}</p>
-          <label>${t("settings.favoriteHotkey")}<button class="btn hotkey-btn" type="button" id="favorite-hotkey" data-hotkey="${escapeHtml(s?.favorites_hotkey ?? "Alt+Q")}">${escapeHtml(s?.favorites_hotkey ?? "Alt+Q")}</button></label>
-          <p class="muted" id="favorite-hotkey-hint" hidden>${t("settings.favoriteHotkeyWait")}</p>
-          <label>${t("settings.favoriteStyle")}
-            <select id="favorite-style">
-              <option value="wheel" ${(s?.favorites_menu_style ?? "wheel") === "wheel" ? "selected" : ""}>${t("settings.favoriteStyle.wheel")}</option>
-              <option value="dial" ${s?.favorites_menu_style === "dial" ? "selected" : ""}>${t("settings.favoriteStyle.dial")}</option>
-              <option value="popup" ${s?.favorites_menu_style === "popup" ? "selected" : ""}>${t("settings.favoriteStyle.popup")}</option>
-            </select>
-          </label>
-          <p class="muted">${t("settings.favoriteHelp")}</p>
-          ${(s?.favorites_hotkey ?? "").toLowerCase().includes("alt") && (s?.favorites_hotkey ?? "").toLowerCase().includes("shift") ? `<p class="muted">${t("settings.favoriteHotkeyAltShift")}</p>` : ""}
-        </div>`,
-      )}
-      ${panel(
-        t("panel.overlayFields"),
+    const overlayStyle = s?.overlay_style ?? "panel";
+    const favoriteStyle = s?.favorites_menu_style ?? "wheel";
+    return `<div class="settings-pane overlay-layout">
+      <div class="set-stack">
+        ${setCard(
+          t("settings.sec.hud"),
+          t("settings.sec.hudLead"),
+          `<div class="form">
+            ${toggleField("overlay-enabled", Boolean(s?.overlay_enabled), t("settings.overlay"))}
+            ${toggleField("overlay-locked", s?.overlay_locked !== false, t("settings.overlayLock"), t("settings.overlayHelp"))}
+            <div class="set-label">${t("settings.overlayStyle")}</div>
+            ${choiceField("overlay-style", overlayStyle, [
+              { value: "panel", label: t("settings.overlayStyle.panel"), hint: t("settings.overlayStyle.panelHint") },
+              { value: "compact", label: t("settings.overlayStyle.compact"), hint: t("settings.overlayStyle.compactHint") },
+              { value: "holo", label: t("settings.overlayStyle.holo"), hint: t("settings.overlayStyle.holoHint") },
+              { value: "strip", label: t("settings.overlayStyle.strip"), hint: t("settings.overlayStyle.stripHint") },
+            ], "cols-4")}
+            ${pctSlider("hud-opacity", t("settings.hudOpacity"), 0.25, 1, 0.05, s?.hud_opacity ?? 1)}
+            <div class="set-label">${t("settings.sec.place")}</div>
+            <div class="set-geo">
+              <label>${t("settings.overlayX")}<input id="overlay-x" type="number" value="${s?.overlay_x ?? 24}" /></label>
+              <label>${t("settings.overlayY")}<input id="overlay-y" type="number" value="${s?.overlay_y ?? 24}" /></label>
+              <label>${t("settings.overlayW")}<input id="overlay-width" type="number" min="280" max="900" value="${s?.overlay_width ?? 460}" /></label>
+              <label>${t("settings.overlayH")}<input id="overlay-height" type="number" min="160" max="640" value="${s?.overlay_height ?? 280}" /></label>
+            </div>
+            <div class="toolbar">
+              <button class="btn" id="overlay-unlock">${t("settings.unlock")}</button>
+              <button class="btn primary" id="overlay-lock">${t("settings.lock")}</button>
+              <button class="btn" id="hud-layout-start">${t("settings.hudLayout")}</button>
+              <button class="btn primary" id="hud-layout-done">${t("settings.hudLayoutDone")}</button>
+            </div>
+            <p class="muted">${t("settings.hudLayoutHelp")}</p>
+          </div>`,
+        )}
+        ${setCard(
+          t("settings.sec.favorites"),
+          t("settings.sec.favoritesLead"),
+          `<div class="form">
+            <label>${t("settings.favoriteHotkey")}<button class="btn hotkey-btn" type="button" id="favorite-hotkey" data-hotkey="${escapeHtml(s?.favorites_hotkey ?? "Alt+Q")}">${escapeHtml(s?.favorites_hotkey ?? "Alt+Q")}</button></label>
+            <p class="muted" id="favorite-hotkey-hint" hidden>${t("settings.favoriteHotkeyWait")}</p>
+            <div class="set-label">${t("settings.favoriteStyle")}</div>
+            ${choiceField("favorite-style", favoriteStyle, [
+              { value: "wheel", label: t("settings.favoriteStyle.wheel"), hint: t("settings.favoriteStyle.wheelHint") },
+              { value: "dial", label: t("settings.favoriteStyle.dial"), hint: t("settings.favoriteStyle.dialHint") },
+              { value: "popup", label: t("settings.favoriteStyle.popup"), hint: t("settings.favoriteStyle.popupHint") },
+            ], "cols-3")}
+            <p class="muted">${t("settings.favoriteHelp")}</p>
+            ${(s?.favorites_hotkey ?? "").toLowerCase().includes("alt") && (s?.favorites_hotkey ?? "").toLowerCase().includes("shift") ? `<p class="muted">${t("settings.favoriteHotkeyAltShift")}</p>` : ""}
+          </div>`,
+        )}
+      </div>
+      ${setCard(
+        t("settings.sec.fields"),
+        t("settings.sec.fieldsLead"),
         overlayFieldPicker(s?.overlay_fields ?? DEFAULT_OVERLAY_FIELDS),
       )}
     </div>`;
   }
   if (settingsTab === "alerts") {
+    const arrivalKindsLocked = s?.arrival_alert_enabled === false;
+    const thresholdOn = s?.threshold_alert_enabled !== false;
+    const dietOn = s?.diet_alert_enabled !== false;
     return `<div class="settings-pane cols">
-      ${panel(
-        t("panel.arrival"),
-        `<div class="form">
-          <label class="check"><input id="arrival-alert" type="checkbox" ${s?.arrival_alert_enabled ? "checked" : ""} />${t("settings.arrival")}</label>
-          <p class="muted">${t("settings.arrivalKindsHelp")}</p>
-          <div class="voice-switch-grid">
-            ${ARRIVAL_KINDS.map((id) => `<label class="check"><input type="checkbox" data-arrival-kind="${id}" ${(s?.arrival_kinds ?? ARRIVAL_KINDS).includes(id) ? "checked" : ""} ${s?.arrival_alert_enabled === false ? "disabled" : ""} />${t(`settings.arrivalKind.${id}`)}</label>`).join("")}
-          </div>
-          ${arrivalSizeSlider("arrival-width", t("settings.arrivalW"), 480, 1400, 20, s?.arrival_panel_width ?? 920)}
-          ${arrivalSizeSlider("arrival-height", t("settings.arrivalH"), 160, 480, 10, s?.arrival_panel_height ?? 280)}
-          <p class="muted">${t("settings.arrivalSizeHelp")}</p>
-          <label>${t("settings.arrivalStyle")}
-            <select id="arrival-style">
-              <option value="panel" ${(s?.arrival_alert_style ?? "panel") === "panel" ? "selected" : ""}>${t("settings.arrivalStyle.panel")}</option>
-              <option value="holo" ${s?.arrival_alert_style === "holo" ? "selected" : ""}>${t("settings.arrivalStyle.holo")}</option>
-              <option value="banner" ${s?.arrival_alert_style === "banner" ? "selected" : ""}>${t("settings.arrivalStyle.banner")}</option>
-              <option value="nav" ${s?.arrival_alert_style === "nav" ? "selected" : ""}>${t("settings.arrivalStyle.nav")}</option>
-            </select>
-          </label>
-          <p class="muted">${t("settings.arrivalStyleHelp")}</p>
-          <label class="check"><input id="threat-alert" type="checkbox" ${s?.threat_alert_enabled ? "checked" : ""} />${t("settings.threat")}</label>
-          <label>${t("settings.threatStyle")}
-            <select id="threat-style">
-              <option value="panel" ${(s?.threat_alert_style ?? "panel") === "panel" ? "selected" : ""}>${t("settings.threatStyle.panel")}</option>
-              <option value="holo" ${s?.threat_alert_style === "holo" ? "selected" : ""}>${t("settings.threatStyle.holo")}</option>
-            </select>
-          </label>
-          <p class="muted">${t("settings.threatStyleHelp")}</p>
-          <label class="check"><input id="board-alert" type="checkbox" ${s?.board_alert_enabled !== false ? "checked" : ""} />${t("settings.board")}</label>
-          <label class="check"><input id="door-alert" type="checkbox" ${s?.door_alert_enabled !== false ? "checked" : ""} />${t("settings.doorAlert")}</label>
-          <p class="muted">${t("settings.threatHelp")}</p>
-          <p class="muted">${t("settings.voiceOnVoiceTab")}</p>
-        </div>`,
-      )}
-      ${panel(
-        t("settings.tab.alerts"),
-        `<div class="form">
-          <label class="check"><input id="threshold-alert" type="checkbox" ${s?.threshold_alert_enabled !== false ? "checked" : ""} />${t("settings.threshold")}</label>
-          <label>${t("settings.alertH2")} <input id="alert-h2" type="range" min="0.05" max="0.8" step="0.05" value="${s?.alert_h2 ?? 0.25}" data-range-pct /> <span data-range-value>${pctText(s?.alert_h2 ?? 0.25)}</span></label>
-          <label>${t("settings.alertQt")} <input id="alert-qt" type="range" min="0.05" max="0.8" step="0.05" value="${s?.alert_qt ?? 0.2}" data-range-pct /> <span data-range-value>${pctText(s?.alert_qt ?? 0.2)}</span></label>
-          <label>${t("settings.alertShields")} <input id="alert-shields" type="range" min="0.05" max="0.8" step="0.05" value="${s?.alert_shields ?? 0.25}" data-range-pct /> <span data-range-value>${pctText(s?.alert_shields ?? 0.25)}</span></label>
-          <label>${t("settings.alertHull")} <input id="alert-hull" type="range" min="0.05" max="0.8" step="0.05" value="${s?.alert_hull ?? 0.3}" data-range-pct /> <span data-range-value>${pctText(s?.alert_hull ?? 0.3)}</span></label>
-          <label>${t("settings.alertOxygen")} <input id="alert-oxygen" type="range" min="0.05" max="0.8" step="0.05" value="${s?.alert_oxygen ?? 0.25}" data-range-pct /> <span data-range-value>${pctText(s?.alert_oxygen ?? 0.25)}</span></label>
-          <label class="check"><input id="diet-alert" type="checkbox" ${s?.diet_alert_enabled !== false ? "checked" : ""} />${t("settings.diet")}</label>
-          <label>${t("settings.dietNotice")} <input id="diet-notice" type="range" min="0.2" max="0.9" step="0.05" value="${s?.diet_notice ?? 0.5}" data-range-pct /> <span data-range-value>${pctText(s?.diet_notice ?? 0.5)}</span></label>
-          <label>${t("settings.dietWarn")} <input id="diet-warn" type="range" min="0.1" max="0.7" step="0.05" value="${s?.diet_warn ?? 0.25}" data-range-pct /> <span data-range-value>${pctText(s?.diet_warn ?? 0.25)}</span></label>
-          <label>${t("settings.dietCritical")} <input id="diet-critical" type="range" min="0.05" max="0.4" step="0.05" value="${s?.diet_critical ?? 0.1}" data-range-pct /> <span data-range-value>${pctText(s?.diet_critical ?? 0.1)}</span></label>
-          <p class="muted">${t("settings.dietHelp")}</p>
-        </div>`,
-      )}
+      <div class="set-stack">
+        ${setCard(
+          t("settings.sec.arrival"),
+          t("settings.sec.arrivalLead"),
+          `<div class="form">
+            ${toggleField("arrival-alert", Boolean(s?.arrival_alert_enabled), t("settings.arrival"), t("settings.arrivalKindsHelp"))}
+            <div class="set-deps ${arrivalKindsLocked ? "is-off" : ""}" data-deps="arrival-alert">
+              <div class="set-chip-grid">
+                ${ARRIVAL_KINDS.map((id) => `<label class="overlay-chip"><input type="checkbox" data-arrival-kind="${id}" ${(s?.arrival_kinds ?? ARRIVAL_KINDS).includes(id) ? "checked" : ""} ${arrivalKindsLocked ? "disabled" : ""} /><span>${t(`settings.arrivalKind.${id}`)}</span></label>`).join("")}
+              </div>
+              <div class="set-label">${t("settings.arrivalStyle")}</div>
+              ${choiceField("arrival-style", s?.arrival_alert_style ?? "panel", [
+                { value: "panel", label: t("settings.arrivalStyle.panel"), hint: t("settings.arrivalStyle.panelHint") },
+                { value: "holo", label: t("settings.arrivalStyle.holo"), hint: t("settings.arrivalStyle.holoHint") },
+                { value: "banner", label: t("settings.arrivalStyle.banner"), hint: t("settings.arrivalStyle.bannerHint") },
+                { value: "nav", label: t("settings.arrivalStyle.nav"), hint: t("settings.arrivalStyle.navHint") },
+              ], "cols-4")}
+              ${arrivalSizeSlider("arrival-width", t("settings.arrivalW"), 480, 1400, 20, s?.arrival_panel_width ?? 920)}
+              ${arrivalSizeSlider("arrival-height", t("settings.arrivalH"), 160, 480, 10, s?.arrival_panel_height ?? 280)}
+              <p class="muted">${t("settings.arrivalSizeHelp")}</p>
+            </div>
+          </div>`,
+        )}
+        ${setCard(
+          t("settings.sec.threat"),
+          t("settings.sec.threatLead"),
+          `<div class="form">
+            ${toggleField("threat-alert", Boolean(s?.threat_alert_enabled), t("settings.threat"))}
+            <div class="set-label">${t("settings.threatStyle")}</div>
+            ${choiceField("threat-style", s?.threat_alert_style ?? "panel", [
+              { value: "panel", label: t("settings.threatStyle.panel"), hint: t("settings.threatStyle.panelHint") },
+              { value: "holo", label: t("settings.threatStyle.holo"), hint: t("settings.threatStyle.holoHint") },
+            ], "cols-2")}
+            <p class="muted">${t("settings.threatHelp")}</p>
+          </div>`,
+        )}
+        ${setCard(
+          t("settings.sec.board"),
+          t("settings.sec.boardLead"),
+          `<div class="form">
+            ${toggleField("board-alert", s?.board_alert_enabled !== false, t("settings.board"))}
+            ${toggleField("door-alert", s?.door_alert_enabled !== false, t("settings.doorAlert"))}
+            <p class="muted">${t("settings.voiceOnVoiceTab")}</p>
+          </div>`,
+        )}
+      </div>
+      <div class="set-stack">
+        ${setCard(
+          t("settings.sec.threshold"),
+          t("settings.sec.thresholdLead"),
+          `<div class="form">
+            ${toggleField("threshold-alert", thresholdOn, t("settings.threshold"))}
+            <div class="set-deps ${thresholdOn ? "" : "is-off"}" data-deps="threshold-alert">
+              ${pctSlider("alert-h2", t("settings.alertH2"), 0.05, 0.8, 0.05, s?.alert_h2 ?? 0.25)}
+              ${pctSlider("alert-qt", t("settings.alertQt"), 0.05, 0.8, 0.05, s?.alert_qt ?? 0.2)}
+              ${pctSlider("alert-shields", t("settings.alertShields"), 0.05, 0.8, 0.05, s?.alert_shields ?? 0.25)}
+              ${pctSlider("alert-hull", t("settings.alertHull"), 0.05, 0.8, 0.05, s?.alert_hull ?? 0.3)}
+              ${pctSlider("alert-oxygen", t("settings.alertOxygen"), 0.05, 0.8, 0.05, s?.alert_oxygen ?? 0.25)}
+            </div>
+          </div>`,
+        )}
+        ${setCard(
+          t("settings.sec.diet"),
+          t("settings.sec.dietLead"),
+          `<div class="form">
+            ${toggleField("diet-alert", dietOn, t("settings.diet"))}
+            <div class="set-deps ${dietOn ? "" : "is-off"}" data-deps="diet-alert">
+              ${pctSlider("diet-notice", t("settings.dietNotice"), 0.2, 0.9, 0.05, s?.diet_notice ?? 0.5)}
+              ${pctSlider("diet-warn", t("settings.dietWarn"), 0.1, 0.7, 0.05, s?.diet_warn ?? 0.25)}
+              ${pctSlider("diet-critical", t("settings.dietCritical"), 0.05, 0.4, 0.05, s?.diet_critical ?? 0.1)}
+              <p class="muted">${t("settings.dietHelp")}</p>
+            </div>
+          </div>`,
+        )}
+      </div>
     </div>`;
   }
   if (settingsTab === "callouts") {
@@ -899,65 +1017,73 @@ function settingsPane() {
     const rawVoice = s?.voice_profile === "raw";
     const blendOff = !s?.voice_blend_zh && !s?.voice_blend_en;
     return `<div class="settings-pane voice-settings">
-      ${panel(
-        t("settings.voiceSwitches"),
+      ${setCard(
+        t("settings.sec.voiceSpeak"),
+        t("settings.sec.voiceSpeakLead"),
         `<div class="form">
-          <label class="check"><input id="speak-replies" type="checkbox" ${s?.speak_replies ? "checked" : ""} />${t("settings.speak")}</label>
+          ${toggleField("speak-replies", Boolean(s?.speak_replies), t("settings.speak"))}
           <p class="muted">${t("settings.calloutsMoved")}</p>
         </div>`,
       )}
-      ${panel(
-      t("panel.voice"),
-      `<div class="voice-board">
-        <div class="voice-toolbar">
-          <p class="muted">${t("settings.calloutLangOnCallouts")}</p>
+      ${setCard(
+        t("settings.sec.voicePick"),
+        t("settings.sec.voicePickLead"),
+        `<div class="voice-board">
           <div class="toolbar">
             <button class="btn" id="refresh-voices">${t("settings.refreshVoices")}</button>
             <span class="muted" id="voice-status">${voiceStatus || t("settings.voiceCount", { count: voices.length })}</span>
             <button class="btn" id="preview-zh">${t("settings.previewZh")}</button>
             <button class="btn" id="preview-en">${t("settings.previewEn")}</button>
           </div>
-        </div>
-        <div class="voice-picks">
-          <div class="voice-card">
-            <label>${t("settings.voiceZhLabel")}<select id="voice-zh">${voiceOptions("zh", s?.arrival_voice_zh, voiceFilterZh)}</select></label>
-            <input id="voice-filter-zh" value="${voiceFilterZh}" placeholder="${t("settings.searchZh")}" aria-label="${t("settings.searchZh")}" />
+          <p class="muted">${t("settings.calloutLangOnCallouts")}</p>
+          <div class="voice-picks">
+            <div class="voice-card">
+              <label>${t("settings.voiceZhLabel")}<select id="voice-zh">${voiceOptions("zh", s?.arrival_voice_zh, voiceFilterZh)}</select></label>
+              <input id="voice-filter-zh" value="${voiceFilterZh}" placeholder="${t("settings.searchZh")}" aria-label="${t("settings.searchZh")}" />
+            </div>
+            <div class="voice-card">
+              <label>${t("settings.voiceEnLabel")}<select id="voice-en">${voiceOptions("en", s?.arrival_voice_en, voiceFilterEn)}</select></label>
+              <input id="voice-filter-en" value="${voiceFilterEn}" placeholder="${t("settings.searchEn")}" aria-label="${t("settings.searchEn")}" />
+            </div>
           </div>
-          <div class="voice-card">
-            <label>${t("settings.voiceEnLabel")}<select id="voice-en">${voiceOptions("en", s?.arrival_voice_en, voiceFilterEn)}</select></label>
-            <input id="voice-filter-en" value="${voiceFilterEn}" placeholder="${t("settings.searchEn")}" aria-label="${t("settings.searchEn")}" />
-          </div>
-        </div>
-        <section class="voice-block">
-          <div class="group-title">${t("settings.voiceTone")}</div>
-          <div class="voice-pair">
-            <label>${t("settings.voiceProfile")}
-              <select id="voice-profile">
-                <option value="ai" ${rawVoice ? "" : "selected"}>${t("settings.voiceAi")}</option>
-                <option value="raw" ${rawVoice ? "selected" : ""}>${t("settings.voiceRaw")}</option>
-              </select>
-            </label>
-            <label>${t("settings.emotion")}<select id="voice-style">${styleOptions(s?.arrival_voice_zh, s?.arrival_voice_en, s?.voice_style)}</select></label>
-          </div>
+        </div>`,
+      )}
+      ${setCard(
+        t("settings.voiceTone"),
+        "",
+        `<div class="form">
+          <div class="set-label">${t("settings.voiceProfile")}</div>
+          ${choiceField("voice-profile", rawVoice ? "raw" : "ai", [
+            { value: "ai", label: t("settings.voiceAi") },
+            { value: "raw", label: t("settings.voiceRaw") },
+          ], "cols-2")}
+          <label>${t("settings.emotion")}<select id="voice-style">${styleOptions(s?.arrival_voice_zh, s?.arrival_voice_en, s?.voice_style)}</select></label>
           ${voiceSlider("voice-pitch", t("settings.pitch"), -20, 20, 1, s?.voice_pitch ?? 0, "pitch")}
-        </section>
-        <section class="voice-block">
-          <div class="group-title">${t("settings.voiceMix")}</div>
+        </div>`,
+      )}
+      ${setCard(
+        t("settings.voiceMix"),
+        "",
+        `<div class="form">
           <div class="voice-pair">
             <label>${t("settings.blendZh")}<select id="voice-blend-zh">${blendOptions("zh", s?.voice_blend_zh)}</select></label>
             <label>${t("settings.blendEn")}<select id="voice-blend-en">${blendOptions("en", s?.voice_blend_en)}</select></label>
           </div>
           ${voiceSlider("voice-blend", t("settings.blend"), 0, 0.85, 0.05, s?.voice_blend ?? 0, "pct", blendOff)}
-        </section>
-        <section class="voice-block">
-          <div class="group-title">${t("settings.voicePlay")}</div>
-          <div class="voice-sliders">
-            ${voiceSlider("voice-rate", t("settings.rate"), 0.6, 1.6, 0.1, s?.arrival_voice_rate ?? 1, "rate")}
-            ${voiceSlider("voice-volume", t("settings.volume"), 0.2, 1, 0.05, s?.arrival_voice_volume ?? 1, "pct")}
-          </div>
-        </section>
-        <section class="voice-block ${rawVoice ? "is-raw" : ""}" id="voice-fx-block">
-          <div class="group-title">${t("settings.voiceFxGroup")}</div>
+        </div>`,
+      )}
+      ${setCard(
+        t("settings.voicePlay"),
+        "",
+        `<div class="voice-sliders">
+          ${voiceSlider("voice-rate", t("settings.rate"), 0.6, 1.6, 0.1, s?.arrival_voice_rate ?? 1, "rate")}
+          ${voiceSlider("voice-volume", t("settings.volume"), 0.2, 1, 0.05, s?.arrival_voice_volume ?? 1, "pct")}
+        </div>`,
+      )}
+      ${setCard(
+        t("settings.voiceFxGroup"),
+        "",
+        `<div class="voice-block ${rawVoice ? "is-raw" : ""}" id="voice-fx-block">
           <p class="muted voice-fx-note">${t("settings.voiceFxRaw")}</p>
           <div class="voice-sliders">
             ${voiceSlider("voice-fx", t("settings.fx"), 0, 1, 0.05, s?.voice_fx ?? 0.62, "pct")}
@@ -966,61 +1092,75 @@ function settingsPane() {
             ${voiceSlider("voice-cabin", t("settings.cabin"), 0, 2, 0.05, s?.voice_cabin ?? 1, "level")}
             ${voiceSlider("voice-bright", t("settings.bright"), 0, 1, 0.05, s?.voice_bright ?? 0.55, "pct")}
           </div>
-        </section>
-        <p class="muted">${t("settings.voiceHelp")}</p>
-      </div>`,
-    )}
+          <p class="muted">${t("settings.voiceHelp")}</p>
+        </div>`,
+      )}
     </div>`;
   }
   if (settingsTab === "ai") {
-    return `<div class="settings-pane">${panel(
-      t("panel.ai"),
-      `<div class="form">
-        <label>${t("settings.mode")}
-          <select id="ai-mode">
-            <option value="local" ${s?.ai_mode === "local" ? "selected" : ""}>${t("settings.local")}</option>
-            <option value="cloud" ${s?.ai_mode === "cloud" ? "selected" : ""}>${t("settings.cloud")}</option>
-          </select>
-        </label>
-        ${s?.ai_mode === "cloud" ? `
-        <label>${t("settings.cloudProvider")}
-          <select id="cloud-provider">${providerOptions(false, s?.cloud_provider ?? "openai")}</select>
-        </label>
-        <label>${t("settings.cloudUrl")}<input id="cloud-url" value="${s?.cloud_base_url ?? ""}" /></label>
-        <label>${t("settings.cloudModel")}
-          <select id="cloud-model">${modelOptions(cloudModels, s?.cloud_model)}</select>
-        </label>
-        <div class="toolbar">
-          <button class="btn" id="refresh-cloud-models">${t("settings.refreshCloud")}</button>
-          <span class="muted" id="cloud-model-status">${cloudModelStatus}</span>
-        </div>
-        <label>${t("settings.apiKey")}<input id="cloud-key" type="password" placeholder="${s?.cloud_api_key_set ? t("settings.keySaved") : "sk-..."}" /></label>
-        <label class="check"><input id="share-cloud" type="checkbox" ${s?.share_telemetry_with_cloud ? "checked" : ""} />${t("settings.share")}</label>
-        ` : `
-        <label>${t("settings.localProvider")}
-          <select id="local-provider">${providerOptions(true, detectLocalProvider(s?.local_base_url))}</select>
-        </label>
-        <label>${t("settings.localUrl")}<input id="local-url" value="${s?.local_base_url ?? ""}" /></label>
-        <label>${t("settings.localModel")}
-          <select id="local-model">${modelOptions(localModels, s?.local_model)}</select>
-        </label>
-        <div class="toolbar">
-          <button class="btn" id="refresh-local-models">${t("settings.refreshLocal")}</button>
-          <span class="muted" id="local-model-status">${localModelStatus}</span>
-        </div>
-        `}
-        <label class="check"><input id="voice-enabled" type="checkbox" ${s?.voice_enabled ? "checked" : ""} />${t("settings.voiceMaster")}</label>
-        <p class="muted">${t("settings.voiceOnVoiceTab")}</p>
-        <p class="muted">${s?.ai_mode === "cloud" ? t("settings.cloudOnly") : t("settings.localOnly")}</p>
-      </div>`,
-    )}</div>`;
+    const cloud = s?.ai_mode === "cloud";
+    return `<div class="settings-pane">
+      ${setCard(
+        t("settings.sec.aiMode"),
+        t("settings.sec.aiModeLead"),
+        choiceField("ai-mode", cloud ? "cloud" : "local", [
+          { value: "local", label: t("settings.local"), hint: t("settings.localHint") },
+          { value: "cloud", label: t("settings.cloud"), hint: t("settings.cloudHint") },
+        ], "cols-2"),
+      )}
+      ${setCard(
+        t("settings.sec.aiConn"),
+        t("settings.sec.aiConnLead"),
+        `<div class="form">
+          ${cloud ? `
+          <label>${t("settings.cloudProvider")}
+            <select id="cloud-provider">${providerOptions(false, s?.cloud_provider ?? "openai")}</select>
+          </label>
+          <label>${t("settings.cloudUrl")}<input id="cloud-url" value="${s?.cloud_base_url ?? ""}" /></label>
+          <label>${t("settings.cloudModel")}
+            <select id="cloud-model">${modelOptions(cloudModels, s?.cloud_model)}</select>
+          </label>
+          <div class="toolbar">
+            <button class="btn" id="refresh-cloud-models">${t("settings.refreshCloud")}</button>
+            <span class="muted" id="cloud-model-status">${cloudModelStatus}</span>
+          </div>
+          ` : `
+          <label>${t("settings.localProvider")}
+            <select id="local-provider">${providerOptions(true, detectLocalProvider(s?.local_base_url))}</select>
+          </label>
+          <label>${t("settings.localUrl")}<input id="local-url" value="${s?.local_base_url ?? ""}" /></label>
+          <label>${t("settings.localModel")}
+            <select id="local-model">${modelOptions(localModels, s?.local_model)}</select>
+          </label>
+          <div class="toolbar">
+            <button class="btn" id="refresh-local-models">${t("settings.refreshLocal")}</button>
+            <span class="muted" id="local-model-status">${localModelStatus}</span>
+          </div>
+          `}
+          <p class="muted">${cloud ? t("settings.cloudOnly") : t("settings.localOnly")}</p>
+        </div>`,
+      )}
+      ${cloud ? setCard(
+        t("settings.sec.aiShare"),
+        t("settings.sec.aiShareLead"),
+        `<div class="form">
+          <label>${t("settings.apiKey")}<input id="cloud-key" type="password" placeholder="${s?.cloud_api_key_set ? t("settings.keySaved") : "sk-..."}" /></label>
+          ${toggleField("share-cloud", Boolean(s?.share_telemetry_with_cloud), t("settings.share"))}
+        </div>`,
+      ) : ""}
+      ${setCard(
+        t("settings.tab.voice"),
+        t("settings.voiceOnVoiceTab"),
+        `<div class="form">${toggleField("voice-enabled", Boolean(s?.voice_enabled), t("settings.voiceMaster"))}</div>`,
+      )}
+    </div>`;
   }
   if (settingsTab === "about") {
     return `<div class="settings-pane cols">
-      ${panel(
+      ${setCard(
         t("panel.about"),
+        t("about.lead"),
         `<div class="form">
-          <p class="muted">${t("about.lead")}</p>
           <p class="muted">${makerContactHtml("about-link")}</p>
           <p class="muted">${t("about.sitesLead")}</p>
           <div class="about-fankit">
@@ -1032,18 +1172,20 @@ function settingsPane() {
           </div>
         </div>`,
       )}
-      ${panel(
+      ${setCard(
         t("about.sitesTitle"),
+        "",
         `<div class="about-sites">${ABOUT_SITES.map((site) => `<a class="about-site about-link" href="${site.href}" data-url="${site.href}" target="_blank" rel="noreferrer"><b>${t(`about.site.${site.id}`)}</b><span>${t(`about.site.${site.id}Body`)}</span><small>${site.href.replace(/^https:\/\//, "")}</small></a>`).join("")}</div>`,
       )}
     </div>`;
   }
   if (settingsTab === "update") {
-    return `<div class="settings-pane">${panel(
-      t("panel.update"),
+    return `<div class="settings-pane">${setCard(
+      t("settings.sec.update"),
+      t("settings.sec.updateLead"),
       `<div class="form">
-        <p class="muted">${t("settings.updateNow", { version: appVersion })}</p>
-        <label class="check"><input id="auto-update" type="checkbox" ${s?.auto_update_enabled !== false ? "checked" : ""} />${t("settings.autoUpdate")}</label>
+        <p class="set-version">${t("settings.updateNow", { version: appVersion })}</p>
+        ${toggleField("auto-update", s?.auto_update_enabled !== false, t("settings.autoUpdate"))}
         <div class="toolbar">
           <button class="btn" id="check-update">${t("settings.checkUpdate")}</button>
           <button class="btn primary" id="install-update" ${pendingUpdate ? "" : "disabled"}>${t("settings.installUpdate")}</button>
@@ -1053,16 +1195,19 @@ function settingsPane() {
     )}</div>`;
   }
   return `<div class="settings-pane">
-    ${panel(
-      t("panel.link"),
+    ${setCard(
+      t("settings.sec.link"),
+      t("settings.sec.linkLead"),
       `<div class="form">
-        <p class="muted">${t("settings.disclaimer")}</p>
-        <p class="muted">${makerContactHtml("", "discord-link")}</p>
         <label>${t("settings.endpoint")}<input id="endpoint" value="${s?.endpoint ?? "127.0.0.1:2942"}" /></label>
         <label>${t("settings.passphrase")}<input id="passphrase" type="password" placeholder="${s?.passphrase_set ? t("settings.passSaved") : t("settings.passCopy")}" /></label>
-        <label class="check"><input id="auto-reconnect" type="checkbox" ${s?.auto_reconnect !== false ? "checked" : ""} />${t("settings.autoReconnect")}</label>
+        ${toggleField("auto-reconnect", s?.auto_reconnect !== false, t("settings.autoReconnect"))}
       </div>`,
     )}
+    <div class="set-note">
+      <p class="muted">${t("settings.disclaimer")}</p>
+      <p class="muted">${makerContactHtml("", "discord-link")}</p>
+    </div>
   </div>`;
 }
 
@@ -1376,6 +1521,8 @@ function bind() {
     };
   });
   bindFavoriteHotkey();
+  bindSettingsChoices();
+  bindCalloutSettings();
   if (page === "settings" || page === "tablet") {
     bindSettingsAutosave();
     refreshAiCatalog().catch(() => undefined);
@@ -1677,6 +1824,7 @@ function settingsPatch() {
         }
       : {}),
     hud_opacity: num("hud-opacity", settings?.hud_opacity ?? 1),
+    overlay_style: (text("overlay-style", settings?.overlay_style ?? "panel") || "panel") as SettingsView["overlay_style"],
     arrival_alert_enabled: flag("arrival-alert", settings?.arrival_alert_enabled ?? false),
     arrival_kinds: app.querySelector("[data-arrival-kind]")
       ? [...app.querySelectorAll<HTMLInputElement>("[data-arrival-kind]")].filter((item) => item.checked).map((item) => item.dataset.arrivalKind ?? "")
@@ -1799,14 +1947,98 @@ function bindFavoriteHotkey() {
   };
 }
 
+function bindSettingsChoices() {
+  app.querySelectorAll<HTMLElement>("[data-choice]").forEach((group) => {
+    const input = group.querySelector<HTMLInputElement>("input[type='hidden']");
+    if (!input) return;
+    group.querySelectorAll<HTMLButtonElement>("[data-choice-value]").forEach((btn) => {
+      btn.onclick = () => {
+        const next = btn.dataset.choiceValue ?? "";
+        if (!next || input.value === next) return;
+        input.value = next;
+        group.querySelectorAll(".set-choice-btn").forEach((item) => item.classList.toggle("on", item === btn));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+    });
+  });
+}
+
+function syncCalloutCounts() {
+  app.querySelectorAll<HTMLElement>("[data-callout-group]").forEach((group) => {
+    const boxes = [...group.querySelectorAll<HTMLInputElement>("[data-callout]")];
+    const on = boxes.filter((item) => item.checked).length;
+    const count = group.querySelector("[data-callout-count]");
+    if (count) count.textContent = t("settings.calloutCount", { on, total: boxes.length });
+  });
+}
+
+function applyCalloutFilter() {
+  const query = calloutFilter.trim().toLowerCase();
+  let visible = 0;
+  app.querySelectorAll<HTMLElement>("[data-callout-group]").forEach((group) => {
+    let groupVisible = 0;
+    group.querySelectorAll<HTMLElement>("[data-callout-card]").forEach((card) => {
+      const hay = (card.dataset.calloutText ?? "").toLowerCase();
+      const show = !query || hay.includes(query);
+      card.hidden = !show;
+      if (show) groupVisible += 1;
+    });
+    group.hidden = groupVisible === 0;
+    visible += groupVisible;
+  });
+  const empty = app.querySelector<HTMLElement>("#callout-empty");
+  if (empty) empty.hidden = visible > 0 || !app.querySelector("[data-callout-group]");
+}
+
+function setCalloutGroup(group: string, on: boolean) {
+  const root = app.querySelector(`[data-callout-group="${group}"]`);
+  root?.querySelectorAll<HTMLInputElement>("[data-callout]").forEach((box) => {
+    if (!box.closest<HTMLElement>("[data-callout-card]")?.hidden) box.checked = on;
+  });
+  syncCalloutCounts();
+  scheduleSettingsSave(true);
+}
+
+function bindCalloutSettings() {
+  const search = app.querySelector<HTMLInputElement>("#callout-search");
+  if (search) {
+    search.addEventListener("input", () => {
+      calloutFilter = search.value;
+      applyCalloutFilter();
+    });
+  }
+  app.querySelectorAll<HTMLButtonElement>("[data-callout-all]").forEach((btn) => {
+    btn.onclick = () => setCalloutGroup(btn.dataset.calloutAll ?? "", true);
+  });
+  app.querySelectorAll<HTMLButtonElement>("[data-callout-none]").forEach((btn) => {
+    btn.onclick = () => setCalloutGroup(btn.dataset.calloutNone ?? "", false);
+  });
+  app.querySelectorAll<HTMLInputElement>("[data-callout]").forEach((input) => {
+    input.addEventListener("change", () => syncCalloutCounts());
+  });
+  applyCalloutFilter();
+}
+
+function syncSettingsDeps(id: string, on: boolean) {
+  app.querySelectorAll<HTMLElement>(`[data-deps="${id}"]`).forEach((block) => {
+    block.classList.toggle("is-off", !on);
+    block.querySelectorAll<HTMLInputElement>("input").forEach((input) => {
+      input.disabled = !on;
+    });
+  });
+}
+
 function bindSettingsAutosave() {
   const root = app.querySelector(".settings-scroll") ?? app.querySelector(".tablet-page");
   if (!root) return;
   overlayGeometryDirty = false;
   root.addEventListener("change", (event) => {
     const target = event.target as HTMLElement | null;
-    if (!target || target.id.startsWith("voice-filter")) return;
+    if (!target || target.id.startsWith("voice-filter") || target.id === "callout-search") return;
     if (target.id === "ai-mode") return;
+    if (target.id === "arrival-alert" || target.id === "threshold-alert" || target.id === "diet-alert") {
+      syncSettingsDeps(target.id, (target as HTMLInputElement).checked);
+    }
     if (target.id === "overlay-locked") {
       const locked = (target as HTMLInputElement).checked;
       window.clearTimeout(settingsSaveTimer);
@@ -1838,7 +2070,7 @@ function bindSettingsAutosave() {
     const target = event.target as HTMLInputElement | null;
     if (!target || target.tagName !== "INPUT") return;
     if (target.type === "checkbox") return;
-    if (target.id.startsWith("voice-filter")) return;
+    if (target.id.startsWith("voice-filter") || target.id === "callout-search") return;
     if (target.id === "overlay-x" || target.id === "overlay-y" || target.id === "overlay-width" || target.id === "overlay-height") {
       overlayGeometryDirty = true;
     }

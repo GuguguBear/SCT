@@ -21,12 +21,23 @@ function arrivalCopy(alert: ArrivalAlert) {
   return { kind: t(kindKey), place, title: t("arrival.at", { name: place }), path: alert.path };
 }
 
-function drawPanel(alert: ArrivalAlert, width: number, height: number, style: "panel" | "holo" | "banner" | "nav") {
+function pixelRatio() {
+  return Math.max(1, window.devicePixelRatio || 1);
+}
+
+function makeCanvas(width: number, height: number) {
   const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
+  const dpr = pixelRatio();
+  canvas.width = Math.max(1, Math.round(width * dpr));
+  canvas.height = Math.max(1, Math.round(height * dpr));
   const ctx = canvas.getContext("2d")!;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
+  return { canvas, ctx };
+}
+
+function drawPanel(alert: ArrivalAlert, width: number, height: number, style: "panel" | "holo" | "banner" | "nav") {
+  const { canvas, ctx } = makeCanvas(width, height);
   if (style === "holo") return drawHolo(ctx, canvas, alert, width, height);
   if (style === "banner") return drawBanner(ctx, canvas, alert, width, height);
   if (style === "nav") return drawNav(ctx, canvas, alert, width, height);
@@ -210,10 +221,11 @@ function blitMosaic(
 ) {
   const w = source.width;
   const h = source.height;
+  dest.setTransform(1, 0, 0, 1, 0, 0);
   dest.clearRect(0, 0, w, h);
   dest.save();
   dest.globalAlpha = alpha;
-  dest.imageSmoothingEnabled = false;
+  dest.imageSmoothingEnabled = pixel <= 1.05;
   if (pixel <= 1.05) {
     dest.drawImage(source, 0, 0);
   } else {
@@ -225,6 +237,7 @@ function blitMosaic(
     const bufferCtx = buffer.getContext("2d")!;
     bufferCtx.imageSmoothingEnabled = false;
     bufferCtx.drawImage(source, 0, 0, sw, sh);
+    dest.imageSmoothingEnabled = false;
     dest.drawImage(buffer, 0, 0, sw, sh, 0, 0, w, h);
   }
   dest.restore();
@@ -269,12 +282,24 @@ async function show(alert: ArrivalAlert) {
     : settings?.arrival_alert_style === "holo" || settings?.arrival_alert_style === "banner" || settings?.arrival_alert_style === "nav"
       ? settings.arrival_alert_style
       : "panel";
-  const width = style === "nav" ? 520 : Math.max(480, settings?.arrival_panel_width ?? window.innerWidth);
+  if (!preview) {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }
+  const width = preview
+    ? style === "nav"
+      ? 520
+      : Math.max(480, settings?.arrival_panel_width ?? window.innerWidth)
+    : Math.max(1, Math.round(window.innerWidth));
   const rawHeight = Math.max(style === "banner" ? 120 : 160, settings?.arrival_panel_height ?? window.innerHeight);
-  const height = style === "banner" ? Math.min(rawHeight, 168) : style === "nav" ? Math.min(Math.max(rawHeight, 160), 220) : rawHeight;
-  root.innerHTML = `<canvas id="mosaic" width="${width}" height="${height}"></canvas>`;
+  const styledHeight = style === "banner" ? Math.min(rawHeight, 168) : style === "nav" ? Math.min(Math.max(rawHeight, 160), 220) : rawHeight;
+  const height = preview ? styledHeight : Math.max(1, Math.round(window.innerHeight));
+  root.innerHTML = `<canvas id="mosaic"></canvas>`;
   const canvas = document.querySelector("#mosaic") as HTMLCanvasElement;
   const source = drawPanel(alert, width, height, style);
+  canvas.width = source.width;
+  canvas.height = source.height;
+  canvas.style.width = `${width}px`;
+  canvas.style.height = `${height}px`;
   await animate(canvas, source, 36, 1, 0.2, 1, 900);
   await holdWithFx(canvas, source, preview || hudEditing() ? 20000 : 3200, "cyan", (id) => {
     raf = id;

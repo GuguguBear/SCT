@@ -114,6 +114,7 @@ export type SettingsView = {
   setup_done: boolean;
   auto_reconnect: boolean;
   overlay_fields: string[];
+  overlay_style: "panel" | "compact" | "holo" | "strip";
   quick_actions: string[];
   favorites_hotkey: string;
   favorites_menu_style: "wheel" | "dial" | "popup";

@@ -208,3 +208,60 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+body.preview {
+  background: #071018 !important;
+  min-height: 100vh;
+}
+.hud.style-compact {
+  width: 332px;
+  padding: 6px 8px;
+}
+.hud.style-compact .flight { gap: 6px; margin-bottom: 6px; }
+.hud.style-compact .primary .v b { font-size: 18px; }
+.hud.style-compact .bar { grid-template-columns: 72px minmax(0, 1fr) 44px; gap: 6px; }
+.hud.style-compact .bars { gap: 3px; margin-bottom: 6px; }
+.hud.style-holo {
+  width: 420px;
+  background: transparent;
+  border-color: transparent;
+  padding: 4px 2px;
+}
+.hud.style-holo::before,
+.hud.style-holo::after { display: none; }
+.hud.style-holo .title,
+.hud.style-holo .primary .v b,
+.hud.style-holo .bar .v,
+.hud.style-holo .face .v,
+.hud.style-holo .chip .v,
+.hud.style-holo .path {
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 8px rgba(0, 0, 0, 0.7);
+}
+.hud.style-holo .track {
+  background: rgba(4, 8, 12, 0.35);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+.hud.style-holo .faces,
+.hud.style-holo .quantum,
+.hud.style-holo .chip {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.hud.style-strip {
+  width: 720px;
+  padding: 6px 10px;
+}
+.hud.style-strip .flight {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 6px;
+}
+.hud.style-strip .bars {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px 10px;
+}
+.hud.style-strip .bar {
+  grid-template-columns: 64px minmax(0, 1fr) 40px;
+  gap: 6px;
+}
+.hud.style-strip .quantum {
+  grid-template-columns: 88px minmax(0, 1fr) 72px;
+}

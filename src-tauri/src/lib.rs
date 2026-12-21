@@ -670,16 +670,16 @@ async fn start_hud_layout(app: AppHandle) -> Result<(), String> {
         let Some(window) = app.get_webview_window(label) else {
             continue;
         };
-        if !apply_saved_hud_pos(&app, &window).await? {
+        if label == "arrival" {
+            let settings = app.state::<AppState>().settings.lock().await.clone();
+            place_arrival_window(&window, &settings)?;
+            let _ = apply_saved_hud_pos(&app, &window).await;
+        } else if !apply_saved_hud_pos(&app, &window).await? {
             match label {
                 "threat" => place_window(&window, 780.0, 420.0, true)?,
                 "diet" => place_window_left(&window, 420.0, 220.0)?,
                 "door" => place_window_lower(&window, 760.0, 200.0)?,
                 "board" => place_window(&window, 920.0, 280.0, false)?,
-                "arrival" => {
-                    let settings = app.state::<AppState>().settings.lock().await.clone();
-                    place_arrival_window(&window, &settings)?;
-                }
                 _ => {}
             }
         }

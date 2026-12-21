@@ -13,6 +13,8 @@ let settings: SettingsView | null = null;
 let snapshot: Snapshot | null = null;
 let selected = 0;
 let offset = 0;
+let lastRenderKey = "";
+let firing = false;
 
 const LIGHT_EXTRAS = new Set(["v_lights_on", "v_lights_off"]);
 
@@ -56,9 +58,35 @@ function shown() {
   return Array.from({ length: count }, (_, index) => items[(offset + index) % items.length]);
 }
 
+function renderKey() {
+  const view = shown();
+  return [
+    style(),
+    settings?.ui_language ?? "",
+    settings?.ui_theme ?? "",
+    String(offset),
+    favorites().join(","),
+    view.map((name) => `${name}:${actionAvailable(name) ? 1 : 0}`).join(","),
+  ].join("|");
+}
+
+function highlight(name: string, index: number) {
+  selected = index;
+  const hub = root.querySelector(".hub b");
+  const detail = root.querySelector(".hub span");
+  if (hub) hub.textContent = actionLabel(name);
+  if (detail) detail.textContent = actionAvailable(name) ? actionHint(name) : t("actions.unavailable");
+  root.querySelectorAll<HTMLElement>(".slice, .dial-item").forEach((node) => {
+    node.classList.toggle("on", node.dataset.action === name && Number(node.dataset.index ?? index) === index);
+  });
+}
+
 function render() {
   const items = favorites();
   const view = shown();
+  const key = renderKey();
+  if (key === lastRenderKey && root.childElementCount) return;
+  lastRenderKey = key;
   if (!items.length) {
     root.innerHTML = `<div class="menu"><div class="popup"><div class="empty">${t("wheel.empty")}</div></div></div>`;
     return;
@@ -90,27 +118,19 @@ function render() {
       <div class="hint">${t("wheel.help")}</div>
     </div></div>`;
   }
-  root.querySelectorAll<HTMLButtonElement>("[data-action]").forEach((btn) => {
-    btn.onclick = () => fire(btn.dataset.action ?? "");
-    btn.onmouseenter = () => {
-      selected = Number(btn.dataset.index ?? selected);
-      const hub = root.querySelector(".hub b");
-      const detail = root.querySelector(".hub span");
-      if (hub) hub.textContent = actionLabel(btn.dataset.action ?? "");
-      if (detail) detail.textContent = actionHint(btn.dataset.action ?? "");
-      root.querySelectorAll(".slice, .dial-item").forEach((node) => node.classList.toggle("on", node === btn));
-    };
-  });
 }
 
 async function fire(name: string) {
-  if (!name || !actionAvailable(name)) return;
+  if (!name || firing || !actionAvailable(name)) return;
+  firing = true;
   try {
     await api.triggerAction(name);
   } catch {
     // Keep the menu open so the pilot can try another favorite.
+    firing = false;
     return;
   }
+  firing = false;
   await api.hideFavoritesMenu();
 }
 
@@ -121,6 +141,18 @@ async function refresh() {
   setLang(normalizeLang(settings?.ui_language));
   render();
 }
+
+root.addEventListener("click", (event) => {
+  const btn = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-action]");
+  if (!btn || btn.disabled) return;
+  void fire(btn.dataset.action ?? "");
+});
+
+root.addEventListener("mouseover", (event) => {
+  const btn = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-action]");
+  if (!btn) return;
+  highlight(btn.dataset.action ?? "", Number(btn.dataset.index ?? selected));
+});
 
 window.addEventListener("keydown", (event) => {
   if (event.key === "Escape") void api.hideFavoritesMenu();
@@ -153,7 +185,14 @@ if (preview) {
     favorites_menu_style: preview === "wheel" || preview === "dial" ? preview : "popup",
     quick_actions: ["emote_agree", "emote_chicken", "emote_flex", "emote_salute", "emote_gloat", "emote_sit", "emote_bow", "emote_dance", "emote_sleep"],
   } as SettingsView;
-  snapshot = { demo: false, actions: [] } as unknown as Snapshot;
+  snapshot = {
+    demo: true,
+    actions: ["emote_agree", "emote_chicken", "emote_flex", "emote_salute", "emote_gloat", "emote_sit", "emote_bow", "emote_dance", "emote_sleep"].map((action_name) => ({
+      action_name,
+      category: "player_emotes",
+      holdable: false,
+    })),
+  } as unknown as Snapshot;
   applyTheme(settings.ui_theme);
   setLang(normalizeLang(settings.ui_language));
   render();
