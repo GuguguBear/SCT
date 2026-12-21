@@ -78,7 +78,7 @@ let localModels: string[] = [];
 let cloudModels: string[] = [];
 let localModelStatus = "";
 let cloudModelStatus = "";
-let appVersion = "0.1.22";
+let appVersion = "0.1.23";
 let pendingUpdate: Update | null = null;
 let updateStatus = "";
 let updateBusy = false;
@@ -2357,7 +2357,7 @@ async function boot() {
   aiProviders = await api.listAiProviders().catch(() => []);
   snapshot = await api.getSnapshot();
   maximized = await win.isMaximized().catch(() => false);
-  appVersion = await getVersion().catch(() => "0.1.22");
+  appVersion = await getVersion().catch(() => "0.1.23");
   app.addEventListener("pointerdown", holdPointer);
   window.addEventListener("pointerup", releasePointer, true);
   window.addEventListener("pointercancel", releasePointer, true);
