@@ -58,6 +58,7 @@
   background: var(--titlebar);
 }
 .demo-shell {
+  position: relative;
   display: grid;
   grid-template-rows: 42px 38px minmax(420px, 1fr) 24px;
   min-height: 640px;
@@ -100,12 +101,25 @@
   white-space: nowrap;
 }
 .win-controls { border-left: 1px solid var(--line); }
-.win-controls span {
+.win-controls button {
   width: 42px;
-  text-align: center;
-  color: var(--muted);
+  height: 42px;
+  border: 0;
   border-left: 1px solid var(--line);
-  line-height: 42px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.win-controls button:hover { color: var(--accent); background: rgba(63, 212, 239, 0.08); }
+.demo-toast {
+  position: absolute;
+  right: 12px;
+  top: 50px;
+  z-index: 4;
+  padding: 6px 10px;
+  border: 1px solid var(--accent);
+  background: var(--panel);
+  color: var(--accent);
 }
 .demo-rail {
   display: flex;
@@ -162,8 +176,18 @@
 .settings-head h2 { margin: 0; color: var(--accent); font-size: 16px; }
 .settings-head p { margin: 4px 0 0; color: var(--muted); }
 .choice-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.choice { padding: 8px; border: 1px solid var(--line); background: var(--inset); text-align: center; }
+.choice {
+  padding: 8px;
+  border: 1px solid var(--line);
+  background: var(--inset);
+  color: var(--text);
+  text-align: center;
+  cursor: pointer;
+}
+.choice:hover { border-color: var(--accent); }
 .choice.on { border-color: var(--accent); color: var(--accent); }
+.check { cursor: pointer; }
+.game-back { position: absolute; left: 18px; bottom: 18px; z-index: 3; }
 .btn {
   min-height: 28px;
   padding: 0 10px;
@@ -418,11 +442,12 @@
 .demo-scenes .thumb {
   min-width: 0;
   padding: 8px 12px;
-  border-radius: 999px;
+  border-radius: 0;
 }
 .demo-scenes .thumb small { display: none; }
 .demo-pane { min-width: 0; }
-.demo-stage .sct-demo { border-radius: 18px; overflow: hidden; }
+.demo-stage .sct-demo { border-radius: 0; overflow: hidden; }
+.sct-demo { position: relative; }
 #shots .wrap, .hero .wrap { width: min(1320px, calc(100% - 32px)); }
 @media (max-width: 980px) {
   .demo-scenes {

@@ -1,6 +1,12 @@
 const LATEST_JSON =
+  "https://github.com/GuguguBear/SCT/releases/latest/download/latest.json";
+const FALLBACK_LATEST_JSON =
   "https://github.com/GuguguBear/SCT-releases/releases/latest/download/latest.json";
-const RELEASES = "https://github.com/GuguguBear/SCT-releases/releases/latest";
+const RELEASES = "https://github.com/GuguguBear/SCT/releases/latest";
+const DOWNLOAD_PREFIXES = [
+  "https://github.com/GuguguBear/SCT/releases/download/",
+  "https://github.com/GuguguBear/SCT-releases/releases/download/",
+];
 const PRIMARY_HOST = "starcitizentools.app";
 const SITE_HOSTS = new Set([PRIMARY_HOST, "www.starcitizentools.app", "sct.cltbbs.com"]);
 
@@ -24,18 +30,22 @@ const SECURITY_HEADERS: Record<string, string> = {
     "default-src 'self'; script-src 'self' 'sha256-rDDGM28u5joWLgBsRb3+g0qBD3kDbzd++uxvOvfiYxY='; style-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
 };
 
-async function readLatest(): Promise<LatestManifest | null> {
-  const response = await fetch(LATEST_JSON, {
+async function readLatestFrom(url: string): Promise<LatestManifest | null> {
+  const response = await fetch(url, {
     cf: { cacheTtl: 300, cacheEverything: true },
   });
   if (!response.ok) return null;
   return (await response.json()) as LatestManifest;
 }
 
+async function readLatest(): Promise<LatestManifest | null> {
+  return (await readLatestFrom(LATEST_JSON)) ?? (await readLatestFrom(FALLBACK_LATEST_JSON));
+}
+
 function installerUrl(manifest: LatestManifest | null): string | null {
   const url = manifest?.platforms?.["windows-x86_64"]?.url;
   if (typeof url !== "string") return null;
-  if (!url.startsWith("https://github.com/GuguguBear/SCT-releases/releases/download/")) {
+  if (!DOWNLOAD_PREFIXES.some((prefix) => url.startsWith(prefix))) {
     return null;
   }
   return url;

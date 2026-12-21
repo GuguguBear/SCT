@@ -26,6 +26,10 @@ export type Copy = {
   heroTitle: string;
   heroLead: string;
   heroReel: string;
+  enterBridge: string;
+  heroHud: string;
+  openFeature: string;
+  tapeLive: string;
   download: string;
   github: string;
   releases: string;
@@ -82,6 +86,10 @@ const zhCN: Copy = {
   heroTitle: "把舰桥仪表带到你眼前",
   heroLead: "SCT 读取 RSI 向第三方开放的本机遥测，显示飞行、舰船与任务状态，并提供覆盖层、分级告警、语音播报和局域网平板控制。任何舰船动作都只在你点击或确认后发出。",
   heroReel: "即将提供。",
+  enterBridge: "进入舰桥示范",
+  heroHud: "实时仪表",
+  openFeature: "打开示范",
+  tapeLive: "示范航线",
   download: "下载 Windows 版",
   github: "GitHub 仓库",
   releases: "更新通道",
@@ -103,7 +111,7 @@ const zhCN: Copy = {
     { title: "关于", body: "设置里可以查看制作信息，以及同一社区的相关站点。" },
   ],
   shotsTitle: "界面示范",
-  shotsLead: "这里按正在运行的 SCT 来示范。可以切换主题、点开各个页面，也能看到覆盖层和告警效果。它不会连接游戏，也不会发送动作。",
+  shotsLead: "这里按正在运行的 SCT 来示范。可以切换主题、点开各个页面和设置分类，款式与显示项也能试。它不会连接游戏，也不会发送动作。",
   shots: [
     { id: "dashboard", title: "仪表台", body: "飞行、舰船、飞行员与任务状态。" },
     { id: "overlay", title: "飞行 HUD", body: "游戏内覆盖层，显示关键仪表。" },
@@ -179,6 +187,10 @@ const zhTW: Copy = {
   heroTitle: "把艦橋儀表帶到你眼前",
   heroLead: "SCT 讀取 RSI 向第三方開放的本機遙測，顯示飛行、艦船與任務狀態，並提供覆蓋層、分級告警、語音播報和區域網路平板控制。任何艦船動作都只在你點擊或確認後發出。",
   heroReel: "即將提供。",
+  enterBridge: "進入艦橋示範",
+  heroHud: "即時儀表",
+  openFeature: "打開示範",
+  tapeLive: "示範航線",
   download: "下載 Windows 版",
   github: "GitHub 倉庫",
   releases: "更新通道",
@@ -200,7 +212,7 @@ const zhTW: Copy = {
     { title: "關於", body: "設定裡可以查看製作資訊，以及同一社群的相關站點。" },
   ],
   shotsTitle: "介面示範",
-  shotsLead: "這裡按正在執行的 SCT 來示範。可以切換主題、點開各個頁面，也能看到覆蓋層和告警效果。它不會連接遊戲，也不會發送動作。",
+  shotsLead: "這裡按正在執行的 SCT 來示範。可以切換主題、點開各個頁面和設定分類，款式與顯示項也能試。它不會連接遊戲，也不會發送動作。",
   shots: [
     { id: "dashboard", title: "儀表台", body: "飛行、艦船、飛行員與任務狀態。" },
     { id: "overlay", title: "飛行 HUD", body: "遊戲內覆蓋層，顯示關鍵儀表。" },
@@ -277,6 +289,10 @@ const en: Copy = {
   heroTitle: "Keep the ship instruments in view",
   heroLead: "SCT reads the local telemetry interface RSI publishes for third parties. It shows flight, ship, and contract state, with an overlay, tiered alerts, spoken callouts, and optional tablet control on your local network. Ship actions are sent only after you click or confirm them.",
   heroReel: "Coming soon.",
+  enterBridge: "Open the bridge demo",
+  heroHud: "Live instruments",
+  openFeature: "Open demo",
+  tapeLive: "Demo route",
   download: "Download for Windows",
   github: "GitHub repository",
   releases: "Update channel",
@@ -298,7 +314,7 @@ const en: Copy = {
     { title: "About", body: "Settings includes maker notes and related community sites." },
   ],
   shotsTitle: "Interface demo",
-  shotsLead: "This demo runs like SCT itself. Switch themes, open each page, and watch the overlay and alert effects. It does not connect to the game or send actions.",
+  shotsLead: "This demo runs like SCT itself. Switch themes, open each page and settings group, and try styles and fields. It does not connect to the game or send actions.",
   shots: [
     { id: "dashboard", title: "Dashboard", body: "Flight, ship, pilot, and contract state." },
     { id: "overlay", title: "Flight HUD", body: "In-game overlay with key instruments." },
@@ -374,6 +390,10 @@ const de: Copy = {
   heroTitle: "Die Brückeninstrumente im Blick",
   heroLead: "SCT liest die lokale Telemetrie-Schnittstelle, die RSI Dritten bereitstellt. Es zeigt Flug-, Schiff- und Auftragsstatus, mit Overlay, abgestuften Warnungen, Sprachansagen und optionaler Tablet-Steuerung im lokalen Netz. Schiffsaktionen werden erst nach Klick oder Bestätigung gesendet.",
   heroReel: "Folgt in Kürze.",
+  enterBridge: "Brückendemo öffnen",
+  heroHud: "Live-Instrumente",
+  openFeature: "Demo öffnen",
+  tapeLive: "Demoroute",
   download: "Für Windows herunterladen",
   github: "GitHub-Repository",
   releases: "Update-Kanal",
@@ -395,7 +415,7 @@ const de: Copy = {
     { title: "Über uns", body: "In den Einstellungen stehen Angaben zur Herstellung und verwandte Community-Seiten." },
   ],
   shotsTitle: "Oberflächen-Demo",
-  shotsLead: "Diese Demo läuft wie SCT selbst. Wechseln Sie das Design, öffnen Sie die Seiten und sehen Sie Overlay und Warnungen. Sie verbindet sich nicht mit dem Spiel und sendet keine Aktionen.",
+  shotsLead: "Diese Demo läuft wie SCT selbst. Wechseln Sie das Design, öffnen Sie Seiten und Einstellungsgruppen und probieren Sie Stile und Felder. Sie verbindet sich nicht mit dem Spiel und sendet keine Aktionen.",
   shots: [
     { id: "dashboard", title: "Dashboard", body: "Flug-, Schiff-, Piloten- und Auftragsstatus." },
     { id: "overlay", title: "Flug-HUD", body: "Overlay im Spiel mit den wichtigsten Instrumenten." },
@@ -470,6 +490,10 @@ const ko: Copy = {
   heroTitle: "함교 계기를 눈앞으로",
   heroLead: "SCT는 RSI가 서드파티에 공개한 로컬 텔레메트리를 읽습니다. 비행, 함선, 계약 상태를 보여 주고, 오버레이, 단계별 경고, 음성 안내, 같은 로컬 네트워크의 태블릿 제어를 제공합니다. 함선 동작은 클릭하거나 확인한 뒤에만 전송됩니다.",
   heroReel: "곧 제공합니다.",
+  enterBridge: "함교 데모 열기",
+  heroHud: "실시간 계기",
+  openFeature: "데모 열기",
+  tapeLive: "데모 항로",
   download: "Windows 다운로드",
   github: "GitHub 저장소",
   releases: "업데이트 채널",
@@ -491,7 +515,7 @@ const ko: Copy = {
     { title: "소개", body: "설정에서 제작 정보와 같은 커뮤니티의 관련 사이트를 볼 수 있습니다." },
   ],
   shotsTitle: "화면 데모",
-  shotsLead: "여기서는 SCT가 실행 중인 것처럼 보여 줍니다. 테마를 바꾸고 각 화면을 열 수 있으며, 오버레이와 경고 효과도 볼 수 있습니다. 게임에 연결하거나 동작을 보내지는 않습니다.",
+  shotsLead: "여기서는 SCT가 실행 중인 것처럼 보여 줍니다. 테마를 바꾸고 각 화면과 설정 분류를 열 수 있으며, 스타일과 표시 항목도 눌러 볼 수 있습니다. 게임에 연결하거나 동작을 보내지는 않습니다.",
   shots: [
     { id: "dashboard", title: "대시보드", body: "비행, 함선, 파일럿, 계약 상태." },
     { id: "overlay", title: "비행 HUD", body: "게임 안 오버레이의 핵심 계기." },
@@ -566,6 +590,10 @@ const ja: Copy = {
   heroTitle: "艦橋の計器を手元へ",
   heroLead: "SCT は RSI が第三者向けに公開しているローカルテレメトリを読み取ります。飛行、艦船、契約の状態を表示し、オーバーレイ、段階的な警告、音声案内、同一 LAN のタブレット操作に対応します。艦船操作はクリックまたは確認の後にだけ送信されます。",
   heroReel: "まもなく公開します。",
+  enterBridge: "艦橋デモを開く",
+  heroHud: "リアルタイム計器",
+  openFeature: "デモを開く",
+  tapeLive: "デモ航路",
   download: "Windows 版をダウンロード",
   github: "GitHub リポジトリ",
   releases: "更新チャンネル",
@@ -587,7 +615,7 @@ const ja: Copy = {
     { title: "について", body: "設定から制作情報と、同じコミュニティの関連サイトを確認できます。" },
   ],
   shotsTitle: "画面デモ",
-  shotsLead: "ここでは SCT が動いているように見せます。テーマを切り替え、各画面を開き、オーバーレイと警告の動きも確認できます。ゲームには接続せず、操作も送りません。",
+  shotsLead: "ここでは SCT が動いているように見せます。テーマを切り替え、各画面と設定の分類を開き、見た目や表示項目も試せます。ゲームには接続せず、操作も送りません。",
   shots: [
     { id: "dashboard", title: "ダッシュボード", body: "飛行、艦船、パイロット、契約の状態。" },
     { id: "overlay", title: "飛行 HUD", body: "ゲーム内オーバーレイの主要計器。" },

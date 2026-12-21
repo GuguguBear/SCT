@@ -82,11 +82,11 @@ Lesen Sie diesen Abschnitt und die Projekterklärung vor Installation oder Nutzu
 
 ## Automatische Updates
 
-Die Desktop-App prüft neue Versionen über den öffentlichen Update-Kanal:
+Die Desktop-App prüft neue Versionen über die Releases des Open-Source-Repositorys:
 
-`https://github.com/GuguguBear/SCT-releases/releases/latest/download/latest.json`
+`https://github.com/GuguguBear/SCT/releases/latest/download/latest.json`
 
-Der Update-Kanal bleibt öffentlich, damit installierte Clients Updates weiter herunterladen können. Pakete in einem privaten Repository können von einem nicht angemeldeten Client nicht heruntergeladen werden.
+Ältere Installationen prüfen weiter `https://github.com/GuguguBear/SCT-releases`. Dieses Repository bleibt eine Weile öffentlich, damit diese Clients aktualisieren können. Nach dem Wechsel auf eine neuere Version kommen spätere Updates aus dem Open-Source-Repository.
 
 Eine Android-APK für Handy und Tablet folgt in Kürze. Bis zum öffentlichen Download die am PC angezeigte Adresse im Browser von Handy oder Tablet öffnen und koppeln. Die APK hat derzeit kein eigenes automatisches Update. Die Seite wird von SCT auf dem Computer über das lokale Netz bereitgestellt. Nach einem Update der Desktop-App zeigt ein erneutes Öffnen die neue Seite. Die APK-Hülle selbst muss neu installiert werden.
 

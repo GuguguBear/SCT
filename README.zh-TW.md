@@ -82,11 +82,11 @@ Star Citizen、Squadron 42、Roberts Space Industries、Cloud Imperium Games 及
 
 ## 自動更新
 
-電腦端程式從公開更新通道檢查新版本：
+電腦端程式從開源倉庫的發布頁檢查新版本：
 
-`https://github.com/GuguguBear/SCT-releases/releases/latest/download/latest.json`
+`https://github.com/GuguguBear/SCT/releases/latest/download/latest.json`
 
-原始碼倉庫公開後，這個更新通道仍然保持公開，已安裝的用戶端才能繼續下載更新。私人倉庫裡的安裝包無法被未登入的用戶端直接下載。
+舊版本仍會從 `https://github.com/GuguguBear/SCT-releases` 檢查更新。過渡期內這個倉庫會繼續保留，方便尚未升級的用戶端更新。升到新版本後，後續更新改從開源倉庫取得。
 
 支援手機和平板的 Android APK 即將推出。公開下載開放前，可用手機或平板的瀏覽器打開電腦顯示的位址並配對。APK 目前沒有單獨的自動更新。頁面由電腦上的 SCT 透過區域網路提供，更新電腦端程式後，重新開啟即可看到新頁面。APK 外殼本身需要重新安裝新版本。
 

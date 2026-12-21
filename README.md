@@ -82,11 +82,11 @@ Read this section and the project statement before installing or using the tool,
 
 ## Automatic updates
 
-The desktop app checks for new versions from the public update channel:
+The desktop app checks for new versions from the open-source repository releases:
 
-`https://github.com/GuguguBear/SCT-releases/releases/latest/download/latest.json`
+`https://github.com/GuguguBear/SCT/releases/latest/download/latest.json`
 
-The update channel stays public so installed clients can keep downloading updates. Packages in a private repository cannot be downloaded by a client that is not signed in.
+Older installs still check `https://github.com/GuguguBear/SCT-releases`. That repository stays public for a while so those clients can update. After they move to a newer build, later updates come from the open-source repository.
 
 An Android APK for phones and tablets is coming soon. Until the public download is available, open the address shown on the PC in a phone or tablet browser and pair. The APK does not currently have its own automatic update. The page is served by SCT on the computer over the local network. After the desktop app is updated, reopening the page shows the new page. The APK shell itself needs a new install.
 

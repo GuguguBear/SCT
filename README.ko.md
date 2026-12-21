@@ -82,11 +82,11 @@ Star Citizen, Squadron 42, Roberts Space Industries, Cloud Imperium Games 및 �
 
 ## 자동 업데이트
 
-데스크톱 프로그램은 공개 업데이트 채널에서 새 버전을 확인합니다.
+데스크톱 프로그램은 오픈 소스 저장소의 릴리스에서 새 버전을 확인합니다.
 
-`https://github.com/GuguguBear/SCT-releases/releases/latest/download/latest.json`
+`https://github.com/GuguguBear/SCT/releases/latest/download/latest.json`
 
-설치된 클라이언트가 계속 업데이트를 받을 수 있도록 이 업데이트 채널은 공개 상태를 유지합니다. 비공개 저장소의 설치 파일은 로그인하지 않은 클라이언트가 바로 받을 수 없습니다.
+이전 설치본은 계속 `https://github.com/GuguguBear/SCT-releases`에서 업데이트를 확인합니다. 아직 올리지 않은 클라이언트가 업데이트할 수 있도록 이 저장소는 한동안 공개로 둡니다. 새 버전으로 올라간 뒤에는 이후 업데이트를 오픈 소스 저장소에서 받습니다.
 
 휴대폰과 태블릿용 Android APK는 곧 제공됩니다. 공개 다운로드 전에는 휴대폰이나 태블릿 브라우저로 PC에 표시된 주소를 열고 페어링하면 됩니다. APK에는 아직 별도의 자동 업데이트가 없습니다. 페이지는 컴퓨터의 SCT가 로컬 네트워크로 제공합니다. 데스크톱 프로그램을 업데이트한 뒤 페이지를 다시 열면 새 페이지가 보입니다. APK 자체는 새 버전을 다시 설치해야 합니다.
 

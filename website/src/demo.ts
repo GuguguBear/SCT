@@ -14,6 +14,9 @@ export type DemoPage =
   | "comms"
   | "voice-settings"
   | "settings"
+  | "callouts"
+  | "ai-settings"
+  | "update-settings"
   | "about"
   | "tablet";
 
@@ -102,6 +105,13 @@ type DemoCopy = {
   settingsNote: string;
   overlayFields: string;
   autosave: string;
+  paused: string;
+  winDemo: string;
+  calloutItems: [string, string, string, string];
+  aiLocal: string;
+  aiCloud: string;
+  checkUpdate: string;
+  updateReady: string;
   anns: [string, string, string, string, string, string, string, string, string, string];
   actions: [string, string, string, string, string, string, string, string];
 };
@@ -140,6 +150,9 @@ const COPY: Record<Lang, DemoCopy> = {
     actionNote: "这些按钮只示范样子，不会向游戏发送动作。",
     settingsNote: "这里只示范界面。真正的设置在下载后的 SCT 里。",
     overlayFields: "覆盖层显示项", autosave: "更改后会自动保存",
+    paused: "航线已暂停", winDemo: "示范窗口不能最小化或关闭。",
+    calloutItems: ["起落架放下", "量子就绪", "护盾偏低", "抵达 Port Olisar"],
+    aiLocal: "本地模型", aiCloud: "云端模型", checkUpdate: "检查更新", updateReady: "示范环境里已是当前版本。",
     anns: ["电力", "武器", "推进", "护盾", "冷却", "量子", "雷达", "接近", "中弹", "导弹"],
     actions: ["起落架", "垂直起降", "舱门", "灯光", "量子驱动", "主模式", "耦合/解耦", "扫描脉冲"],
   },
@@ -176,6 +189,9 @@ const COPY: Record<Lang, DemoCopy> = {
     actionNote: "這些按鈕只示範樣子，不會向遊戲發送動作。",
     settingsNote: "這裡只示範介面。真正的設定在下載後的 SCT 裡。",
     overlayFields: "覆蓋層顯示項", autosave: "更改後會自動儲存",
+    paused: "航線已暫停", winDemo: "示範視窗不能最小化或關閉。",
+    calloutItems: ["起落架放下", "量子就緒", "護盾偏低", "抵達 Port Olisar"],
+    aiLocal: "本機模型", aiCloud: "雲端模型", checkUpdate: "檢查更新", updateReady: "示範環境裡已是目前版本。",
     anns: ["電力", "武器", "推進", "護盾", "冷卻", "量子", "雷達", "接近", "中彈", "導彈"],
     actions: ["起落架", "垂直起降", "艙門", "燈光", "量子驅動", "主模式", "耦合/解耦", "掃描脈衝"],
   },
@@ -212,6 +228,9 @@ const COPY: Record<Lang, DemoCopy> = {
     actionNote: "These buttons only show the layout. They do not send actions to the game.",
     settingsNote: "This only demonstrates the interface. Real settings live in the downloaded SCT app.",
     overlayFields: "Overlay fields", autosave: "Changes save automatically",
+    paused: "Route paused", winDemo: "This demo window cannot be minimized or closed.",
+    calloutItems: ["Gear down", "Quantum ready", "Shields low", "Arrived at Port Olisar"],
+    aiLocal: "Local model", aiCloud: "Cloud model", checkUpdate: "Check for updates", updateReady: "This demo is already on the current version.",
     anns: ["PWR", "WPN", "THR", "SHLD", "COOL", "QDRV", "RADR", "PROX", "HIT", "MISL"],
     actions: ["Landing gear", "VTOL", "Doors", "Lights", "Quantum drive", "Master mode", "Couple / decouple", "Ping"],
   },
@@ -248,6 +267,9 @@ const COPY: Record<Lang, DemoCopy> = {
     actionNote: "Diese Schaltflächen zeigen nur das Layout. Sie senden keine Aktionen an das Spiel.",
     settingsNote: "Hier wird nur die Oberfläche gezeigt. Die echten Einstellungen liegen in der heruntergeladenen SCT-App.",
     overlayFields: "Overlay-Felder", autosave: "Änderungen werden automatisch gespeichert",
+    paused: "Route pausiert", winDemo: "Dieses Demofenster lässt sich nicht minimieren oder schließen.",
+    calloutItems: ["Fahrwerk unten", "Quantum bereit", "Schilde niedrig", "Ankunft Port Olisar"],
+    aiLocal: "Lokales Modell", aiCloud: "Cloud-Modell", checkUpdate: "Nach Updates suchen", updateReady: "In dieser Demo ist bereits die aktuelle Version.",
     anns: ["ENERGIE", "WAFFE", "SCHUB", "SCHILD", "KÜHL", "QT", "RADAR", "NÄHE", "TREFFER", "RAKETE"],
     actions: ["Fahrwerk", "VTOL", "Türen", "Licht", "Quantenantrieb", "Hauptmodus", "Koppeln", "Ping"],
   },
@@ -284,6 +306,9 @@ const COPY: Record<Lang, DemoCopy> = {
     actionNote: "이 버튼은 모양만 보여 줍니다. 게임으로 동작을 보내지 않습니다.",
     settingsNote: "여기는 화면만 보여 줍니다. 실제 설정은 내려받은 SCT에서 합니다.",
     overlayFields: "오버레이 항목", autosave: "변경 사항은 자동 저장됩니다",
+    paused: "항로 일시정지", winDemo: "이 데모 창은 최소화하거나 닫을 수 없습니다.",
+    calloutItems: ["착륙 장치 내림", "양자 준비", "실드 부족", "Port Olisar 도착"],
+    aiLocal: "로컬 모델", aiCloud: "클라우드 모델", checkUpdate: "업데이트 확인", updateReady: "이 데모는 이미 현재 버전입니다.",
     anns: ["전력", "무기", "추진", "실드", "냉각", "양자", "레이더", "접근", "피격", "미사일"],
     actions: ["착륙 장치", "수직 이착륙", "출입문", "조명", "양자 드라이브", "주 모드", "결합/해제", "핑"],
   },
@@ -320,6 +345,9 @@ const COPY: Record<Lang, DemoCopy> = {
     actionNote: "これらのボタンは見た目の確認用です。ゲームへ操作は送りません。",
     settingsNote: "ここは画面の見本です。実際の設定はダウンロードした SCT で行います。",
     overlayFields: "オーバーレイ項目", autosave: "変更は自動保存されます",
+    paused: "航路を一時停止", winDemo: "このデモ窓は最小化も閉じることもできません。",
+    calloutItems: ["ギア下げ", "量子準備完了", "シールド低下", "Port Olisar 到着"],
+    aiLocal: "ローカルモデル", aiCloud: "クラウドモデル", checkUpdate: "更新を確認", updateReady: "このデモはすでに現在の版です。",
     anns: ["電力", "武器", "推進", "盾", "冷却", "量子", "レーダー", "接近", "被弾", "ミサイル"],
     actions: ["ランディングギア", "VTOL", "ドア", "ライト", "量子ドライブ", "マスターモード", "結合/解除", "ピング"],
   },
@@ -356,22 +384,35 @@ const COPY: Record<Lang, DemoCopy> = {
     actionNote: "Эти кнопки только показывают вид. В игру они ничего не отправляют.",
     settingsNote: "Здесь показан только интерфейс. Настоящие настройки находятся в скачанной программе SCT.",
     overlayFields: "Поля оверлея", autosave: "Изменения сохраняются сами",
+    paused: "Маршрут на паузе", winDemo: "Это демо-окно нельзя свернуть или закрыть.",
+    calloutItems: ["Шасси выпущено", "Квант готов", "Щиты низкие", "Прибытие Port Olisar"],
+    aiLocal: "Локальная модель", aiCloud: "Облачная модель", checkUpdate: "Проверить обновления", updateReady: "В этом демо уже текущая версия.",
     anns: ["ПИТ", "ОРУЖ", "ТЯГА", "ЩИТ", "ОХЛ", "КВАНТ", "РАДАР", "БЛИЗ", "УДАР", "РАКЕТА"],
     actions: ["Шасси", "VTOL", "Двери", "Свет", "Квантовый привод", "Главный режим", "Сцепка", "Пинг"],
   },
 };
 
 const ANN_IDS = ["pwr", "wpn", "thr", "shld", "cool", "qdrv", "radr", "prox", "hit", "misl"] as const;
+const FIELD_IDS = ["speed", "alt", "heading", "fuel", "qtFuel", "shields", "hull", "master"] as const;
 
 let tick = 0;
 let timer = 0;
+let routeLive = true;
+let overlayStyle = 0;
+let arrivalStyle = 0;
+let boardStyle = 0;
+let overlayFields = new Set<string>(FIELD_IDS);
+let calloutsOn = new Set<number>([0, 1, 2, 3]);
+let lastAction = "";
+let chatSent = false;
+let toast = "";
 
 function esc(value: string) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 }
 
 function live() {
-  const t = tick / 8;
+  const t = (routeLive ? tick : 0) / 8;
   return {
     speed: 486 + Math.sin(t) * 28,
     alt: 1240 + Math.sin(t / 1.7) * 70,
@@ -413,16 +454,39 @@ function navFor(page: DemoPage) {
   if (page === "actions") return "actions";
   if (page === "comms") return "comms";
   if (page === "tablet") return "tablet";
-  if (page === "settings" || page === "alerts" || page === "hud-settings" || page === "voice-settings" || page === "about") return "settings";
+  if (
+    page === "settings" ||
+    page === "alerts" ||
+    page === "hud-settings" ||
+    page === "voice-settings" ||
+    page === "callouts" ||
+    page === "ai-settings" ||
+    page === "update-settings" ||
+    page === "about"
+  ) return "settings";
   return "dash";
 }
 
 function settingsTab(page: DemoPage) {
   if (page === "hud-settings") return "overlay";
   if (page === "alerts") return "alerts";
+  if (page === "callouts") return "callouts";
   if (page === "voice-settings") return "voice";
+  if (page === "ai-settings") return "ai";
+  if (page === "update-settings") return "update";
   if (page === "about") return "about";
   return "link";
+}
+
+function settingsPage(tab: "link" | "overlay" | "alerts" | "callouts" | "voice" | "ai" | "update" | "about"): DemoPage {
+  if (tab === "overlay") return "hud-settings";
+  if (tab === "alerts") return "alerts";
+  if (tab === "callouts") return "callouts";
+  if (tab === "voice") return "voice-settings";
+  if (tab === "ai") return "ai-settings";
+  if (tab === "update") return "update-settings";
+  if (tab === "about") return "about";
+  return "settings";
 }
 
 function isGameScene(page: DemoPage) {
@@ -498,6 +562,7 @@ function gameScene(page: DemoPage, t: DemoCopy) {
     <div class="game-sky" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
     ${hud(t)}
     ${alert}
+    <button class="btn game-back" type="button" data-demo-page="dashboard">${esc(t.hudOff)}</button>
   </div>`;
 }
 
@@ -505,7 +570,7 @@ function dash(t: DemoCopy) {
   const data = live();
   return `<div class="dash">
     <div class="cmd">
-      <button class="btn" type="button">${esc(t.demoRoute)}</button>
+      <button class="btn ${routeLive ? "primary" : ""}" type="button" data-demo-route>${esc(routeLive ? t.demoRoute : t.paused)}</button>
       <button class="btn" type="button" data-demo-page="overlay">${esc(t.hudOn)}</button>
       <span class="meta">RSI Aurora Mk I MR</span>
     </div>
@@ -532,31 +597,38 @@ function dash(t: DemoCopy) {
 function body(page: DemoPage, t: DemoCopy) {
   if (isGameScene(page)) return gameScene(page, t);
   if (page === "actions") {
-    return panel(t.actionsPanel, `<p class="muted">${esc(t.actionNote)}</p><div class="actions">${t.actions.map((name) => `<button class="btn action-key" type="button" data-demo-action>${esc(name)}</button>`).join("")}</div>`);
+    return panel(t.actionsPanel, `<p class="muted">${esc(lastAction || t.actionNote)}</p><div class="actions">${t.actions.map((name) => `<button class="btn action-key ${lastAction === name ? "primary" : ""}" type="button" data-demo-action="${esc(name)}">${esc(name)}</button>`).join("")}</div>`);
   }
   if (page === "comms") {
-    return `<div class="chat panel"><div class="panel-h"><h2>${esc(t.commsPanel)}</h2></div><div class="panel-b"><div class="msg user">${esc(t.ask)}</div><div class="msg">${esc(t.reply)}</div><p class="muted">${esc(t.confirm)}</p><div class="composer"><input disabled value="${esc(t.ask)}" /><button class="btn primary" type="button">${esc(t.send)}</button></div></div></div>`;
+    return `<div class="chat panel"><div class="panel-h"><h2>${esc(t.commsPanel)}</h2></div><div class="panel-b"><div class="msg user">${esc(t.ask)}</div>${chatSent ? `<div class="msg">${esc(t.reply)}</div>` : ""}<p class="muted">${esc(t.confirm)}</p><div class="composer"><input data-demo-chat value="${esc(t.ask)}" /><button class="btn primary" type="button" data-demo-send>${esc(t.send)}</button></div></div></div>`;
   }
   if (page === "tablet") {
     return `<div class="settings-pane">${panel(t.nav.tablet, `<p class="muted">${esc(t.settingsNote)}</p>${kv("LAN", "192.168.1.20")}${kv("PIN", "••••••")}`)}</div>`;
   }
-  if (page === "settings" || page === "alerts" || page === "hud-settings" || page === "voice-settings" || page === "about") {
+  if (page === "settings" || page === "alerts" || page === "hud-settings" || page === "voice-settings" || page === "callouts" || page === "ai-settings" || page === "update-settings" || page === "about") {
     const tab = settingsTab(page);
     const tabs = (["link", "overlay", "alerts", "callouts", "voice", "ai", "update", "about"] as const).map((id) => {
-      const target = id === "overlay" ? "hud-settings" : id === "alerts" ? "alerts" : id === "voice" ? "voice-settings" : id === "about" ? "about" : id === "link" ? "settings" : "settings";
-      return `<button class="settings-nav-btn ${tab === id ? "on" : ""}" type="button" data-demo-page="${target}"><b>${esc(t.tabs[id])}</b><small>${esc(t.tabLead[id])}</small></button>`;
+      return `<button class="settings-nav-btn ${tab === id ? "on" : ""}" type="button" data-demo-page="${settingsPage(id)}"><b>${esc(t.tabs[id])}</b><small>${esc(t.tabLead[id])}</small></button>`;
     }).join("");
-    const styles = (names: [string, string, string, string]) => `<div class="choice-grid">${names.map((name, index) => `<span class="choice ${index === 0 ? "on" : ""}">${esc(name)}</span>`).join("")}</div>`;
+    const styles = (kind: string, names: [string, string, string, string], selected: number) =>
+      `<div class="choice-grid">${names.map((name, index) => `<button class="choice ${index === selected ? "on" : ""}" type="button" data-demo-style="${kind}" data-style-index="${index}">${esc(name)}</button>`).join("")}</div>`;
+    const fieldLabels = [t.speed, t.alt, t.heading, t.fuel, t.qtFuel, t.shields, t.hull, t.master];
     const pane = tab === "overlay"
-      ? `${panel(t.overlayStyle, styles(t.overlayStyles))}${panel(t.overlayFields, `<div class="field-grid">${[t.speed, t.alt, t.heading, t.fuel, t.qtFuel, t.shields, t.hull, t.master].map((name) => `<label class="check"><input type="checkbox" checked disabled />${esc(name)}</label>`).join("")}</div>`)}`
+      ? `${panel(t.overlayStyle, styles("overlay", t.overlayStyles, overlayStyle))}${panel(t.overlayFields, `<div class="field-grid">${FIELD_IDS.map((id, index) => `<label class="check"><input type="checkbox" data-demo-field="${id}" ${overlayFields.has(id) ? "checked" : ""} />${esc(fieldLabels[index])}</label>`).join("")}</div>`)}`
       : tab === "alerts"
-        ? `${panel(t.arrivalStyle, styles(t.alertStyles))}${panel(t.boardStyle, styles(t.alertStyles))}${panel(t.tabs.alerts, `${kv(t.fuel, "25%")}${kv(t.shields, "25%")}${kv(t.thirst, "40%")}${kv(t.hunger, "40%")}`)}`
-        : tab === "voice"
-          ? panel(t.tabs.voice, `${kv(t.arrive, t.on)}${kv(t.lockedOn, t.on)}${kv(t.dietTitle, t.on)}`)
-          : tab === "about"
-            ? panel(t.tabs.about, `<p>${esc(t.maker)}</p><p class="muted">${esc(t.settingsNote)}</p>`)
-            : panel(t.tabs.link, `${kv("Game Telemetry", t.connected)}${kv(t.theme, t.themes.bridge)}<p class="muted">${esc(t.autosave)}</p>`);
-    return `<div class="settings-layout"><aside class="settings-nav">${tabs}<span class="muted">${esc(t.autosave)}</span></aside><div class="settings-scroll"><header class="settings-head"><h2>${esc(t.tabs[tab])}</h2><p>${esc(t.tabLead[tab])}</p></header>${pane}<p class="muted">${esc(t.settingsNote)}</p></div></div>`;
+        ? `${panel(t.arrivalStyle, styles("arrival", t.alertStyles, arrivalStyle))}${panel(t.boardStyle, styles("board", t.alertStyles, boardStyle))}${panel(t.tabs.alerts, `${kv(t.fuel, "25%")}${kv(t.shields, "25%")}${kv(t.thirst, "40%")}${kv(t.hunger, "40%")}`)}`
+        : tab === "callouts"
+          ? panel(t.tabs.callouts, `<div class="field-grid">${t.calloutItems.map((name, index) => `<label class="check"><input type="checkbox" data-demo-callout="${index}" ${calloutsOn.has(index) ? "checked" : ""} />${esc(name)}</label>`).join("")}</div>`)
+          : tab === "voice"
+            ? panel(t.tabs.voice, `${kv(t.arrive, t.on)}${kv(t.lockedOn, t.on)}${kv(t.dietTitle, t.on)}`)
+            : tab === "ai"
+              ? panel(t.tabs.ai, `${kv(t.aiLocal, t.on)}${kv(t.aiCloud, t.off)}<p class="muted">${esc(t.confirm)}</p>`)
+              : tab === "update"
+                ? panel(t.tabs.update, `${kv(t.tabs.update, "0.1.24")}<p class="muted">${esc(toast || t.updateReady)}</p><button class="btn" type="button" data-demo-update>${esc(t.checkUpdate)}</button>`)
+                : tab === "about"
+                  ? panel(t.tabs.about, `<p>${esc(t.maker)}</p><p class="muted">${esc(t.settingsNote)}</p>`)
+                  : panel(t.tabs.link, `${kv("Game Telemetry", t.connected)}${kv(t.theme, t.themes.bridge)}<p class="muted">${esc(t.autosave)}</p>`);
+    return `<div class="settings-layout"><aside class="settings-nav">${tabs}<span class="muted">${esc(t.autosave)}</span></aside><div class="settings-scroll"><header class="settings-head"><h2>${esc(t.tabs[tab])}</h2><p>${esc(t.tabLead[tab])}</p></header>${pane}<p class="muted">${esc(toast || t.settingsNote)}</p></div></div>`;
   }
   return dash(t);
 }
@@ -579,9 +651,10 @@ export function demoHtml(lang: Lang, theme: DemoTheme, page: DemoPage) {
           <select data-demo-lang aria-label="${esc(t.language)}">${LANGS.map((item) => `<option value="${item.id}" ${item.id === lang ? "selected" : ""}>${esc(item.name)}</option>`).join("")}</select>
           <select data-demo-theme aria-label="${esc(t.theme)}">${DEMO_THEMES.map((id) => `<option value="${id}" ${id === theme ? "selected" : ""}>${esc(t.themes[id])}</option>`).join("")}</select>
         </div>
-        <div class="demo-status">${esc(t.demo)} · ${esc(t.connected)}</div>
-        <div class="win-controls" aria-hidden="true"><span>─</span><span>□</span><span>×</span></div>
+        <div class="demo-status">${esc(routeLive ? t.demo : t.paused)} · ${esc(t.connected)}</div>
+        <div class="win-controls"><button type="button" data-demo-win>─</button><button type="button" data-demo-win>□</button><button type="button" data-demo-win>×</button></div>
       </div>
+      ${toast ? `<div class="demo-toast">${esc(toast)}</div>` : ""}
       <div class="demo-rail">
         ${(["dash", "actions", "comms", "tablet", "settings"] as const).map((id, index) => `<button type="button" data-demo-page="${id === "dash" ? "dashboard" : id}" class="${active === id ? "active" : ""}"><span>0${index + 1}</span>${esc(t.nav[id])}</button>`).join("")}
         <div class="rail-meta">${esc(t.inGame)} · ${esc(t.armistice)} · ${esc(t.flight)}</div>
@@ -647,9 +720,135 @@ function paintLive(root: HTMLElement, lang: Lang, page: DemoPage) {
   paintBars(root);
 }
 
+function paintSiteLive() {
+  const data = live();
+  const set = (key: string, value: string) => {
+    document.querySelectorAll(`[data-site-live="${key}"]`).forEach((node) => {
+      node.textContent = value;
+    });
+  };
+  set("speed", data.speed.toFixed(1));
+  set("alt", String(Math.round(data.alt)));
+  set("heading", String(Math.round(data.heading)).padStart(3, "0"));
+  set("shields", pct(data.shields));
+  set("fuel", pct(data.h2));
+}
+
+export function heroHudHtml(lang: Lang) {
+  const t = COPY[lang];
+  const data = live();
+  return `<div class="hero-hud" data-hero-hud>
+    <div class="hero-hud-top"><span>SCT</span><b>${esc(t.scm)}</b><small>${esc(routeLive ? t.demo : t.paused)}</small></div>
+    <div class="hero-hud-grid">
+      <div><span>${esc(t.speed)}</span><div class="readout"><b data-site-live="speed">${data.speed.toFixed(1)}</b><small>m/s</small></div></div>
+      <div><span>${esc(t.alt)}</span><div class="readout"><b data-site-live="alt">${Math.round(data.alt)}</b><small>m</small></div></div>
+      <div><span>${esc(t.heading)}</span><div class="readout"><b data-site-live="heading">${String(Math.round(data.heading)).padStart(3, "0")}</b><small>°</small></div></div>
+      <div><span>${esc(t.shields)}</span><div class="readout"><b data-site-live="shields">${pct(data.shields)}</b></div></div>
+    </div>
+    <div class="hero-hud-bars">
+      <i style="width:${pct(data.h2)}" data-site-bar="fuel"></i>
+      <i style="width:${pct(data.shields)}" data-site-bar="shields"></i>
+    </div>
+    <p>RSI Aurora Mk I MR · Port Olisar</p>
+  </div>`;
+}
+
+export function bindDemo(handlers: {
+  onPage: (page: DemoPage) => void;
+  onTheme: (theme: DemoTheme) => void;
+  onLang: (lang: Lang) => void;
+  onLocal: () => void;
+}) {
+  document.querySelectorAll<HTMLButtonElement>("[data-demo-page]").forEach((button) => {
+    button.addEventListener("click", () => {
+      toast = "";
+      handlers.onPage((button.dataset.demoPage as DemoPage) || "dashboard");
+    });
+  });
+  document.querySelectorAll("[data-demo-theme]").forEach((node) => {
+    node.addEventListener("change", (event) => {
+      const next = (event.target as { value?: string }).value ?? "";
+      handlers.onTheme(DEMO_THEMES.includes(next as DemoTheme) ? (next as DemoTheme) : "bridge");
+    });
+  });
+  document.querySelectorAll("[data-demo-lang]").forEach((node) => {
+    node.addEventListener("change", (event) => {
+      handlers.onLang(((event.target as { value?: string }).value ?? "zh-CN") as Lang);
+    });
+  });
+  document.querySelectorAll<HTMLButtonElement>("[data-demo-action]").forEach((button) => {
+    button.addEventListener("click", () => {
+      lastAction = button.dataset.demoAction ?? "";
+      handlers.onLocal();
+    });
+  });
+  document.querySelectorAll<HTMLButtonElement>("[data-demo-style]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const index = Number(button.dataset.styleIndex ?? "0");
+      if (button.dataset.demoStyle === "arrival") arrivalStyle = index;
+      else if (button.dataset.demoStyle === "board") boardStyle = index;
+      else overlayStyle = index;
+      handlers.onLocal();
+    });
+  });
+  document.querySelectorAll<HTMLInputElement>("[data-demo-field]").forEach((input) => {
+    input.addEventListener("change", () => {
+      const id = input.dataset.demoField ?? "";
+      if (input.checked) overlayFields.add(id);
+      else overlayFields.delete(id);
+      handlers.onLocal();
+    });
+  });
+  document.querySelectorAll<HTMLInputElement>("[data-demo-callout]").forEach((input) => {
+    input.addEventListener("change", () => {
+      const index = Number(input.dataset.demoCallout ?? "0");
+      if (input.checked) calloutsOn.add(index);
+      else calloutsOn.delete(index);
+      handlers.onLocal();
+    });
+  });
+  document.querySelector("[data-demo-route]")?.addEventListener("click", () => {
+    routeLive = !routeLive;
+    handlers.onLocal();
+  });
+  document.querySelector("[data-demo-send]")?.addEventListener("click", () => {
+    chatSent = true;
+    handlers.onLocal();
+  });
+  document.querySelector("[data-demo-chat]")?.addEventListener("keydown", (event) => {
+    if ((event as KeyboardEvent).key === "Enter") {
+      chatSent = true;
+      handlers.onLocal();
+    }
+  });
+  document.querySelector("[data-demo-update]")?.addEventListener("click", () => {
+    const langNode = document.querySelector("[data-demo-lang]") as HTMLSelectElement | null;
+    const lang = (langNode?.value as Lang) || "zh-CN";
+    toast = COPY[lang].updateReady;
+    handlers.onLocal();
+  });
+  document.querySelectorAll("[data-demo-win]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const langNode = document.querySelector("[data-demo-lang]") as HTMLSelectElement | null;
+      const lang = (langNode?.value as Lang) || "zh-CN";
+      toast = COPY[lang].winDemo;
+      handlers.onLocal();
+    });
+  });
+}
+
 export function stopDemo() {
   if (timer) window.clearInterval(timer);
   timer = 0;
+}
+
+export function mountTape() {
+  stopDemo();
+  paintSiteLive();
+  timer = window.setInterval(() => {
+    if (routeLive) tick += 1;
+    paintSiteLive();
+  }, 280);
 }
 
 export function mountDemo(lang: Lang, page: DemoPage) {
@@ -658,11 +857,18 @@ export function mountDemo(lang: Lang, page: DemoPage) {
     paintLive(root, lang, (root.dataset.page as DemoPage) || page);
     paintBars(root);
   });
+  paintSiteLive();
   timer = window.setInterval(() => {
-    tick += 1;
+    if (routeLive) tick += 1;
     document.querySelectorAll<HTMLElement>(".sct-demo").forEach((root) => {
       paintLive(root, lang, (root.dataset.page as DemoPage) || page);
     });
+    paintSiteLive();
+    const fuel = document.querySelector<HTMLElement>("[data-site-bar='fuel']");
+    const shields = document.querySelector<HTMLElement>("[data-site-bar='shields']");
+    const data = live();
+    if (fuel) fuel.style.width = pct(data.h2);
+    if (shields) shields.style.width = pct(data.shields);
   }, 280);
 }
 
