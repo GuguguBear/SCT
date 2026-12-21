@@ -322,11 +322,10 @@ async fn pump(app: AppHandle, receivers: stream::Receivers) {
                 (settings.arrival_alert_enabled && settings.arrival_kind_enabled(&item.kind))
                     || (settings.voice_enabled && settings.callout_on(&format!("arrival.{}", item.kind)))
             });
-            let location_id = snapshot.location_id.clone();
             let arrived = state
                 .arrivals
                 .lock()
-                .observe(Some(location_id.as_str()), alert);
+                .observe(&snapshot.location_hops, alert);
             if let Some(alert) = arrived {
                 let show_popup = settings.arrival_alert_enabled && settings.arrival_kind_enabled(&alert.kind);
                 let speak = settings.voice_enabled && settings.callout_on(&format!("arrival.{}", alert.kind));

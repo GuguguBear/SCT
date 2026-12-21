@@ -23,26 +23,35 @@ pub struct ArrivalAlert {
 
 #[derive(Clone, Debug, Default)]
 pub struct ArrivalTracker {
-    last_id: Option<String>,
+    last_ids: Vec<String>,
 }
 
 impl ArrivalTracker {
     pub fn reset(&mut self) {
-        self.last_id = None;
+        self.last_ids.clear();
     }
 
-    pub fn observe(&mut self, snapshot_id: Option<&str>, alert: Option<ArrivalAlert>) -> Option<ArrivalAlert> {
-        let Some(id) = snapshot_id.filter(|value| !value.is_empty() && *value != "—") else {
+    pub fn observe(&mut self, hops: &[LocationHop], alert: Option<ArrivalAlert>) -> Option<ArrivalAlert> {
+        let ids: Vec<String> = hops
+            .iter()
+            .map(|hop| hop.id.trim().to_string())
+            .filter(|id| !id.is_empty() && id != "—")
+            .collect();
+        let Some(leaf) = ids.last().cloned() else {
             return None;
         };
-        let changed = self.last_id.as_deref() != Some(id);
-        let first = self.last_id.is_none();
-        self.last_id = Some(id.to_owned());
-        if changed && !first {
-            alert
-        } else {
-            None
+        let first = self.last_ids.is_empty();
+        let previous = self.last_ids.clone();
+        self.last_ids = ids;
+        if first || previous.last() == Some(&leaf) {
+            return None;
         }
+        // Leaving a site shortens the path back to a parent that was already
+        // under the ship. That is a departure, not a new arrival.
+        if previous.iter().any(|id| id == &leaf) {
+            return None;
+        }
+        alert
     }
 }
 
@@ -402,12 +411,41 @@ mod tests {
             name: "Orison".into(),
         }];
         let alert = arrival_from(&hops);
-        assert!(tracker.observe(Some("orison"), alert.clone()).is_none());
+        assert!(tracker.observe(&hops, alert.clone()).is_none());
         let next = vec![LocationHop {
             id: "port_olisar".into(),
             name: "Port Olisar".into(),
         }];
-        let announced = tracker.observe(Some("port_olisar"), arrival_from(&next));
+        let announced = tracker.observe(&next, arrival_from(&next));
         assert_eq!(announced.unwrap().kind, "station");
+    }
+
+    #[test]
+    fn leaving_a_site_does_not_announce_the_moon_again() {
+        let mut tracker = ArrivalTracker::default();
+        let moon = vec![
+            LocationHop { id: "StantonSolarSystem".into(), name: "Stanton".into() },
+            LocationHop { id: "Stanton2".into(), name: "Crusader".into() },
+            LocationHop { id: "Stanton2b".into(), name: "Daymar".into() },
+        ];
+        let site = {
+            let mut hops = moon.clone();
+            hops.push(LocationHop {
+                id: "Stanton2b_ShubinMining_SCD1".into(),
+                name: "Shubin Mining Facility SCD-1".into(),
+            });
+            hops
+        };
+        assert!(tracker.observe(&moon, arrival_from(&moon)).is_none());
+        let arrived = tracker.observe(&site, arrival_from(&site)).expect("site arrival");
+        assert_eq!(arrived.name_en, "Shubin Mining Facility SCD-1");
+        assert!(tracker.observe(&moon, arrival_from(&moon)).is_none());
+        let other = vec![
+            LocationHop { id: "StantonSolarSystem".into(), name: "Stanton".into() },
+            LocationHop { id: "Stanton2".into(), name: "Crusader".into() },
+            LocationHop { id: "Stanton2a".into(), name: "Yela".into() },
+        ];
+        let next = tracker.observe(&other, arrival_from(&other)).expect("new moon");
+        assert_eq!(next.name_en, "Yela");
     }
 }
