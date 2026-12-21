@@ -101,7 +101,7 @@ const zhCN: Copy = {
     { title: "关于", body: "设置里可以查看制作信息，以及同一社区的相关站点。" },
   ],
   shotsTitle: "界面示范",
-  shotsLead: "这是示范界面，可以切换主题、点开各个功能。它只用来看样子，不会连接游戏，也不会发送动作。",
+  shotsLead: "这里按正在运行的 SCT 来示范。可以切换主题、点开各个页面，也能看到覆盖层和告警效果。它不会连接游戏，也不会发送动作。",
   shots: [
     { id: "dashboard", title: "仪表台", body: "飞行、舰船、飞行员与任务状态。" },
     { id: "overlay", title: "飞行 HUD", body: "游戏内覆盖层，显示关键仪表。" },
@@ -197,7 +197,7 @@ const zhTW: Copy = {
     { title: "關於", body: "設定裡可以查看製作資訊，以及同一社群的相關站點。" },
   ],
   shotsTitle: "介面示範",
-  shotsLead: "這是示範介面，可以切換主題、點開各個功能。它只用來看樣子，不會連接遊戲，也不會發送動作。",
+  shotsLead: "這裡按正在執行的 SCT 來示範。可以切換主題、點開各個頁面，也能看到覆蓋層和告警效果。它不會連接遊戲，也不會發送動作。",
   shots: [
     { id: "dashboard", title: "儀表台", body: "飛行、艦船、飛行員與任務狀態。" },
     { id: "overlay", title: "飛行 HUD", body: "遊戲內覆蓋層，顯示關鍵儀表。" },
@@ -294,7 +294,7 @@ const en: Copy = {
     { title: "About", body: "Settings includes maker notes and related community sites." },
   ],
   shotsTitle: "Interface demo",
-  shotsLead: "This is a sample interface. Switch themes and open each feature. It only shows the look. It does not connect to the game or send actions.",
+  shotsLead: "This demo runs like SCT itself. Switch themes, open each page, and watch the overlay and alert effects. It does not connect to the game or send actions.",
   shots: [
     { id: "dashboard", title: "Dashboard", body: "Flight, ship, pilot, and contract state." },
     { id: "overlay", title: "Flight HUD", body: "In-game overlay with key instruments." },
@@ -390,7 +390,7 @@ const de: Copy = {
     { title: "Über uns", body: "In den Einstellungen stehen Angaben zur Herstellung und verwandte Community-Seiten." },
   ],
   shotsTitle: "Oberflächen-Demo",
-  shotsLead: "Das ist eine Beispieloberfläche. Wechseln Sie das Design und öffnen Sie die einzelnen Funktionen. Sie zeigt nur das Aussehen, verbindet sich nicht mit dem Spiel und sendet keine Aktionen.",
+  shotsLead: "Diese Demo läuft wie SCT selbst. Wechseln Sie das Design, öffnen Sie die Seiten und sehen Sie Overlay und Warnungen. Sie verbindet sich nicht mit dem Spiel und sendet keine Aktionen.",
   shots: [
     { id: "dashboard", title: "Dashboard", body: "Flug-, Schiff-, Piloten- und Auftragsstatus." },
     { id: "overlay", title: "Flug-HUD", body: "Overlay im Spiel mit den wichtigsten Instrumenten." },
@@ -485,7 +485,7 @@ const ko: Copy = {
     { title: "소개", body: "설정에서 제작 정보와 같은 커뮤니티의 관련 사이트를 볼 수 있습니다." },
   ],
   shotsTitle: "화면 데모",
-  shotsLead: "이것은 예시 화면입니다. 테마를 바꾸고 각 기능을 열어 볼 수 있습니다. 모습만 보여 주며, 게임에 연결하거나 동작을 보내지 않습니다.",
+  shotsLead: "여기서는 SCT가 실행 중인 것처럼 보여 줍니다. 테마를 바꾸고 각 화면을 열 수 있으며, 오버레이와 경고 효과도 볼 수 있습니다. 게임에 연결하거나 동작을 보내지는 않습니다.",
   shots: [
     { id: "dashboard", title: "대시보드", body: "비행, 함선, 파일럿, 계약 상태." },
     { id: "overlay", title: "비행 HUD", body: "게임 안 오버레이의 핵심 계기." },
@@ -580,7 +580,7 @@ const ja: Copy = {
     { title: "について", body: "設定から制作情報と、同じコミュニティの関連サイトを確認できます。" },
   ],
   shotsTitle: "画面デモ",
-  shotsLead: "これは見本の画面です。テーマを切り替え、各機能を開けます。見た目の確認用で、ゲームには接続せず、操作も送りません。",
+  shotsLead: "ここでは SCT が動いているように見せます。テーマを切り替え、各画面を開き、オーバーレイと警告の動きも確認できます。ゲームには接続せず、操作も送りません。",
   shots: [
     { id: "dashboard", title: "ダッシュボード", body: "飛行、艦船、パイロット、契約の状態。" },
     { id: "overlay", title: "飛行 HUD", body: "ゲーム内オーバーレイの主要計器。" },

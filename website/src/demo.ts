@@ -1,4 +1,4 @@
-import type { Lang } from "./i18n";
+import { LANGS, type Lang } from "./i18n";
 
 export const DEMO_THEMES = ["bridge", "day", "night", "industrial", "dos", "lime"] as const;
 export type DemoTheme = (typeof DEMO_THEMES)[number];
@@ -20,265 +20,366 @@ export type DemoPage =
 type DemoCopy = {
   badge: string;
   theme: string;
+  language: string;
   themes: Record<DemoTheme, string>;
   nav: Record<"dash" | "actions" | "comms" | "tablet" | "settings", string>;
+  tabs: Record<"link" | "overlay" | "alerts" | "voice" | "about", string>;
   pilot: string;
   ship: string;
   loc: string;
   connected: string;
   demo: string;
   footer: string;
+  maker: string;
+  inGame: string;
+  armistice: string;
+  flight: string;
+  demoRoute: string;
+  hudOn: string;
+  hudOff: string;
   speed: string;
   alt: string;
+  radar: string;
   heading: string;
   fuel: string;
+  qtFuel: string;
   shields: string;
   hull: string;
+  health: string;
+  oxygen: string;
+  navPanel: string;
+  shipPanel: string;
+  pilotPanel: string;
+  annPanel: string;
+  logPanel: string;
+  actionsPanel: string;
+  commsPanel: string;
+  master: string;
   quantum: string;
+  dest: string;
+  eta: string;
+  gear: string;
+  vtol: string;
+  lights: string;
+  doors: string;
+  lockedDoors: string;
+  seat: string;
+  contract: string;
+  contractName: string;
+  hunger: string;
+  thirst: string;
   nominal: string;
   off: string;
+  on: string;
+  idle: string;
+  scm: string;
+  deployed: string;
+  closed: string;
+  lockedState: string;
   warning: string;
-  locked: string;
-  thirst: string;
-  hunger: string;
+  flashing: string;
+  overlayLocked: string;
+  threatRail: string;
+  threatMajor: string;
+  lockedOn: string;
+  lockedDetail: string;
+  dietTitle: string;
+  dietWarn: string;
   arrive: string;
+  arriveKind: string;
+  arrivePlace: string;
   confirm: string;
   ask: string;
   reply: string;
-  overlayNote: string;
+  send: string;
   actionNote: string;
   settingsNote: string;
+  overlayFields: string;
+  autosave: string;
+  anns: [string, string, string, string, string, string, string, string, string, string];
+  actions: [string, string, string, string, string, string, string, string];
 };
 
 const COPY: Record<Lang, DemoCopy> = {
   "zh-CN": {
-    badge: "示范界面",
+    badge: "示范运行",
     theme: "主题",
+    language: "语言",
     themes: { bridge: "桥舱", day: "日间", night: "夜航", industrial: "工业", dos: "DOS", lime: "酸橙" },
-    nav: { dash: "仪表台", actions: "舰船动作", comms: "通讯助手", tablet: "平板", settings: "系统设置" },
-    pilot: "飞行员",
-    ship: "舰船",
-    loc: "位置",
-    connected: "已连接",
-    demo: "演示",
-    footer: "非官方辅助程序 · 本地遥测",
-    speed: "速度",
-    alt: "高度",
-    heading: "航向",
-    fuel: "氢燃料",
-    shields: "护盾",
-    hull: "船体",
-    quantum: "量子",
-    nominal: "正常",
-    off: "关闭",
-    warning: "碰撞警告",
-    locked: "被锁定",
-    thirst: "口渴",
-    hunger: "饥饿",
-    arrive: "抵达 Port Olisar",
-    confirm: "确认后才会发出",
-    ask: "现在护盾怎么样？",
-    reply: "四面护盾都在，当前没有锁定。",
-    overlayNote: "游戏内覆盖层示范",
+    nav: { dash: "仪表", actions: "舰船动作", comms: "通讯助手", tablet: "平板", settings: "系统设置" },
+    tabs: { link: "连接", overlay: "覆盖层", alerts: "提醒", voice: "语音", about: "关于" },
+    pilot: "飞行员", ship: "舰船", loc: "位置", connected: "已连接", demo: "演示",
+    footer: "非官方辅助程序 · 本地遥测", maker: "制作：GuguguBear",
+    inGame: "游戏中", armistice: "停战区", flight: "飞行",
+    demoRoute: "演示航线", hudOn: "打开 HUD", hudOff: "关闭 HUD",
+    speed: "速度", alt: "高度", radar: "雷达高度", heading: "航向",
+    fuel: "氢燃料", qtFuel: "量子燃料", shields: "护盾", hull: "船体", health: "生命", oxygen: "氧气",
+    navPanel: "导航 / 量子", shipPanel: "舰船 / 电力", pilotPanel: "飞行员 / 任务",
+    annPanel: "告警栏", logPanel: "航线记录", actionsPanel: "动作栏", commsPanel: "通讯终端",
+    master: "主模式", quantum: "量子", dest: "目的地", eta: "预计到达",
+    gear: "起落架", vtol: "垂直起降", lights: "灯光", doors: "舱门", lockedDoors: "舱门锁",
+    seat: "席位", contract: "合同", contractName: "演示航线 · 巡航 Crusader",
+    hunger: "饥饿", thirst: "口渴",
+    nominal: "正常", off: "关闭", on: "开启", idle: "待命", scm: "SCM",
+    deployed: "放下", closed: "关闭", lockedState: "锁定",
+    warning: "轻微", flashing: "轻微闪烁",
+    overlayLocked: "已锁定", threatRail: "舰体告警", threatMajor: "严重",
+    lockedOn: "被锁定", lockedDetail: "雷达锁定",
+    dietTitle: "饮食状态", dietWarn: "警告",
+    arrive: "抵达", arriveKind: "空间站", arrivePlace: "Port Olisar",
+    confirm: "确认后才会发出", ask: "现在护盾怎么样？", reply: "四面护盾都在，当前没有锁定。", send: "发送",
     actionNote: "这些按钮只示范样子，不会向游戏发送动作。",
     settingsNote: "这里只示范界面。真正的设置在下载后的 SCT 里。",
+    overlayFields: "覆盖层显示项", autosave: "更改后会自动保存",
+    anns: ["电力", "武器", "推进", "护盾", "冷却", "量子", "雷达", "接近", "中弹", "导弹"],
+    actions: ["起落架", "垂直起降", "舱门", "灯光", "量子驱动", "主模式", "耦合/解耦", "扫描脉冲"],
   },
   "zh-TW": {
-    badge: "示範介面",
+    badge: "示範執行",
     theme: "主題",
+    language: "語言",
     themes: { bridge: "橋艙", day: "日間", night: "夜航", industrial: "工業", dos: "DOS", lime: "酸橙" },
-    nav: { dash: "儀表台", actions: "艦船動作", comms: "通訊助手", tablet: "平板", settings: "系統設定" },
-    pilot: "飛行員",
-    ship: "艦船",
-    loc: "位置",
-    connected: "已連線",
-    demo: "示範",
-    footer: "非官方輔助程式 · 本機遙測",
-    speed: "速度",
-    alt: "高度",
-    heading: "航向",
-    fuel: "氫燃料",
-    shields: "護盾",
-    hull: "船體",
-    quantum: "量子",
-    nominal: "正常",
-    off: "關閉",
-    warning: "碰撞警告",
-    locked: "被鎖定",
-    thirst: "口渴",
-    hunger: "飢餓",
-    arrive: "抵達 Port Olisar",
-    confirm: "確認後才會發出",
-    ask: "現在護盾怎麼樣？",
-    reply: "四面護盾都在，目前沒有鎖定。",
-    overlayNote: "遊戲內覆蓋層示範",
+    nav: { dash: "儀表", actions: "艦船動作", comms: "通訊助手", tablet: "平板", settings: "系統設定" },
+    tabs: { link: "連線", overlay: "覆蓋層", alerts: "提醒", voice: "語音", about: "關於" },
+    pilot: "飛行員", ship: "艦船", loc: "位置", connected: "已連線", demo: "示範",
+    footer: "非官方輔助程式 · 本機遙測", maker: "製作：GuguguBear",
+    inGame: "遊戲中", armistice: "停戰區", flight: "飛行",
+    demoRoute: "示範航線", hudOn: "開啟 HUD", hudOff: "關閉 HUD",
+    speed: "速度", alt: "高度", radar: "雷達高度", heading: "航向",
+    fuel: "氫燃料", qtFuel: "量子燃料", shields: "護盾", hull: "船體", health: "生命", oxygen: "氧氣",
+    navPanel: "導航 / 量子", shipPanel: "艦船 / 電力", pilotPanel: "飛行員 / 任務",
+    annPanel: "告警欄", logPanel: "航線紀錄", actionsPanel: "動作欄", commsPanel: "通訊終端",
+    master: "主模式", quantum: "量子", dest: "目的地", eta: "預計抵達",
+    gear: "起落架", vtol: "垂直起降", lights: "燈光", doors: "艙門", lockedDoors: "艙門鎖",
+    seat: "席位", contract: "合約", contractName: "示範航線 · 巡航 Crusader",
+    hunger: "飢餓", thirst: "口渴",
+    nominal: "正常", off: "關閉", on: "開啟", idle: "待命", scm: "SCM",
+    deployed: "放下", closed: "關閉", lockedState: "鎖定",
+    warning: "輕微", flashing: "輕微閃爍",
+    overlayLocked: "已鎖定", threatRail: "艦體告警", threatMajor: "嚴重",
+    lockedOn: "被鎖定", lockedDetail: "雷達鎖定",
+    dietTitle: "飲食狀態", dietWarn: "警告",
+    arrive: "抵達", arriveKind: "空間站", arrivePlace: "Port Olisar",
+    confirm: "確認後才會發出", ask: "現在護盾怎麼樣？", reply: "四面護盾都在，目前沒有鎖定。", send: "傳送",
     actionNote: "這些按鈕只示範樣子，不會向遊戲發送動作。",
     settingsNote: "這裡只示範介面。真正的設定在下載後的 SCT 裡。",
+    overlayFields: "覆蓋層顯示項", autosave: "更改後會自動儲存",
+    anns: ["電力", "武器", "推進", "護盾", "冷卻", "量子", "雷達", "接近", "中彈", "導彈"],
+    actions: ["起落架", "垂直起降", "艙門", "燈光", "量子驅動", "主模式", "耦合/解耦", "掃描脈衝"],
   },
   en: {
-    badge: "Interface demo",
+    badge: "Running demo",
     theme: "Theme",
+    language: "Language",
     themes: { bridge: "Bridge", day: "Daylight", night: "Night flight", industrial: "Industrial", dos: "DOS", lime: "Lime" },
     nav: { dash: "Dashboard", actions: "Ship actions", comms: "Comms", tablet: "Tablet", settings: "Settings" },
-    pilot: "PILOT",
-    ship: "SHIP",
-    loc: "LOC",
-    connected: "CONNECTED",
-    demo: "DEMO",
-    footer: "UNOFFICIAL TOOL · LOCAL TELEMETRY",
-    speed: "Speed",
-    alt: "Altitude",
-    heading: "Heading",
-    fuel: "H2 fuel",
-    shields: "Shields",
-    hull: "Hull",
-    quantum: "Quantum",
-    nominal: "NOMINAL",
-    off: "OFF",
-    warning: "COLLISION WARNING",
-    locked: "LOCKED ON",
-    thirst: "Thirst",
-    hunger: "Hunger",
-    arrive: "Arriving at Port Olisar",
-    confirm: "Sent only after you confirm",
-    ask: "How are the shields?",
-    reply: "All four faces are up, and nothing has a lock.",
-    overlayNote: "In-game overlay demo",
+    tabs: { link: "Connection", overlay: "Overlay", alerts: "Alerts", voice: "Voice", about: "About" },
+    pilot: "PILOT", ship: "SHIP", loc: "LOC", connected: "CONNECTED", demo: "DEMO",
+    footer: "UNOFFICIAL TOOL · LOCAL TELEMETRY", maker: "Made by GuguguBear",
+    inGame: "IN GAME", armistice: "ARMISTICE", flight: "FLIGHT",
+    demoRoute: "Demo route", hudOn: "Open HUD", hudOff: "Close HUD",
+    speed: "Speed", alt: "Altitude", radar: "Radar alt", heading: "Heading",
+    fuel: "H2 fuel", qtFuel: "QT fuel", shields: "Shields", hull: "Hull", health: "Health", oxygen: "Oxygen",
+    navPanel: "NAV / QT", shipPanel: "SHIP / POWER", pilotPanel: "PILOT / MISSION",
+    annPanel: "ANNUNCIATORS", logPanel: "FLIGHT LOG", actionsPanel: "ACTIONS", commsPanel: "COMMS TERMINAL",
+    master: "Master mode", quantum: "Quantum", dest: "Destination", eta: "ETA",
+    gear: "Gear", vtol: "VTOL", lights: "Lights", doors: "Doors", lockedDoors: "Door lock",
+    seat: "Seat", contract: "Contract", contractName: "Demo route · cruise Crusader",
+    hunger: "Hunger", thirst: "Thirst",
+    nominal: "NOMINAL", off: "OFF", on: "ON", idle: "IDLE", scm: "SCM",
+    deployed: "DOWN", closed: "CLOSED", lockedState: "LOCKED",
+    warning: "MINOR", flashing: "MINOR FLASH",
+    overlayLocked: "LOCKED", threatRail: "THREAT BUS", threatMajor: "CRITICAL",
+    lockedOn: "LOCKED ON", lockedDetail: "Radar lock",
+    dietTitle: "DIET STATUS", dietWarn: "Warning",
+    arrive: "ARRIVAL", arriveKind: "STATION", arrivePlace: "Port Olisar",
+    confirm: "Sent only after you confirm", ask: "How are the shields?", reply: "All four faces are up, and nothing has a lock.", send: "Send",
     actionNote: "These buttons only show the layout. They do not send actions to the game.",
     settingsNote: "This only demonstrates the interface. Real settings live in the downloaded SCT app.",
+    overlayFields: "Overlay fields", autosave: "Changes save automatically",
+    anns: ["PWR", "WPN", "THR", "SHLD", "COOL", "QDRV", "RADR", "PROX", "HIT", "MISL"],
+    actions: ["Landing gear", "VTOL", "Doors", "Lights", "Quantum drive", "Master mode", "Couple / decouple", "Ping"],
   },
   de: {
-    badge: "Oberflächen-Demo",
+    badge: "Laufende Demo",
     theme: "Design",
+    language: "Sprache",
     themes: { bridge: "Brücke", day: "Tag", night: "Nachtflug", industrial: "Industrie", dos: "DOS", lime: "Limette" },
     nav: { dash: "Übersicht", actions: "Schiffsaktionen", comms: "Kommunikation", tablet: "Tablet", settings: "Einstellungen" },
-    pilot: "PILOT",
-    ship: "SCHIFF",
-    loc: "ORT",
-    connected: "VERBUNDEN",
-    demo: "DEMO",
-    footer: "INOFFIZIELLES BEGLEITPROGRAMM · LOKALE TELEMETRIE",
-    speed: "Tempo",
-    alt: "Höhe",
-    heading: "Kurs",
-    fuel: "H2",
-    shields: "Schilde",
-    hull: "Hülle",
-    quantum: "Quantum",
-    nominal: "NORMAL",
-    off: "AUS",
-    warning: "KOLLISIONSWARNUNG",
-    locked: "ERFASST",
-    thirst: "Durst",
-    hunger: "Hunger",
-    arrive: "Ankunft in Port Olisar",
-    confirm: "Geht erst nach Ihrer Bestätigung raus",
-    ask: "Wie stehen die Schilde?",
-    reply: "Alle vier Seiten sind oben, und nichts hat aufgeschaltet.",
-    overlayNote: "Demo des Overlays im Spiel",
+    tabs: { link: "Verbindung", overlay: "Overlay", alerts: "Warnungen", voice: "Stimme", about: "Über uns" },
+    pilot: "PILOT", ship: "SCHIFF", loc: "ORT", connected: "VERBUNDEN", demo: "DEMO",
+    footer: "INOFFIZIELLES BEGLEITPROGRAMM · LOKALE TELEMETRIE", maker: "Von GuguguBear",
+    inGame: "IM SPIEL", armistice: "WAFFENRUHE", flight: "FLUG",
+    demoRoute: "Demoroute", hudOn: "HUD öffnen", hudOff: "HUD schließen",
+    speed: "Tempo", alt: "Höhe", radar: "Radarhöhe", heading: "Kurs",
+    fuel: "H2", qtFuel: "QT-Treibstoff", shields: "Schilde", hull: "Hülle", health: "Leben", oxygen: "Sauerstoff",
+    navPanel: "NAV / QT", shipPanel: "SCHIFF / ENERGIE", pilotPanel: "PILOT / AUFTRAG",
+    annPanel: "WARNANZEIGE", logPanel: "FLUGPROTOKOLL", actionsPanel: "AKTIONEN", commsPanel: "KOMM-TERMINAL",
+    master: "Hauptmodus", quantum: "Quantum", dest: "Ziel", eta: "ETA",
+    gear: "Fahrwerk", vtol: "VTOL", lights: "Licht", doors: "Türen", lockedDoors: "Türschloss",
+    seat: "Sitz", contract: "Auftrag", contractName: "Demoroute · Crusader",
+    hunger: "Hunger", thirst: "Durst",
+    nominal: "NORMAL", off: "AUS", on: "AN", idle: "BEREIT", scm: "SCM",
+    deployed: "AUSGEFAHREN", closed: "GESCHLOSSEN", lockedState: "VERRIEGELT",
+    warning: "GERING", flashing: "GERING BLINKEND",
+    overlayLocked: "GESPERRT", threatRail: "BEDROHUNG", threatMajor: "KRITISCH",
+    lockedOn: "ERFASST", lockedDetail: "Radarerfassung",
+    dietTitle: "ERNÄHRUNG", dietWarn: "Warnung",
+    arrive: "ANKUNFT", arriveKind: "STATION", arrivePlace: "Port Olisar",
+    confirm: "Geht erst nach Ihrer Bestätigung raus", ask: "Wie stehen die Schilde?", reply: "Alle vier Seiten sind oben, und nichts hat aufgeschaltet.", send: "Senden",
     actionNote: "Diese Schaltflächen zeigen nur das Layout. Sie senden keine Aktionen an das Spiel.",
     settingsNote: "Hier wird nur die Oberfläche gezeigt. Die echten Einstellungen liegen in der heruntergeladenen SCT-App.",
+    overlayFields: "Overlay-Felder", autosave: "Änderungen werden automatisch gespeichert",
+    anns: ["ENERGIE", "WAFFE", "SCHUB", "SCHILD", "KÜHL", "QT", "RADAR", "NÄHE", "TREFFER", "RAKETE"],
+    actions: ["Fahrwerk", "VTOL", "Türen", "Licht", "Quantenantrieb", "Hauptmodus", "Koppeln", "Ping"],
   },
   ko: {
-    badge: "화면 데모",
+    badge: "실행 데모",
     theme: "테마",
+    language: "언어",
     themes: { bridge: "함교", day: "주간", night: "야간 비행", industrial: "산업", dos: "DOS", lime: "라임" },
     nav: { dash: "계기판", actions: "함선 동작", comms: "통신 보조", tablet: "태블릿", settings: "설정" },
-    pilot: "조종사",
-    ship: "함선",
-    loc: "위치",
-    connected: "연결됨",
-    demo: "데모",
-    footer: "비공식 동반 프로그램 · 로컬 텔레메트리",
-    speed: "속도",
-    alt: "고도",
-    heading: "방위",
-    fuel: "수소 연료",
-    shields: "실드",
-    hull: "선체",
-    quantum: "양자",
-    nominal: "정상",
-    off: "꺼짐",
-    warning: "충돌 경고",
-    locked: "조준 고정",
-    thirst: "갈증",
-    hunger: "허기",
-    arrive: "Port Olisar 도착",
-    confirm: "확인한 뒤에만 전송",
-    ask: "지금 실드는 어때?",
-    reply: "네 면 실드가 모두 있고, 현재 조준 고정은 없습니다.",
-    overlayNote: "게임 안 오버레이 데모",
+    tabs: { link: "연결", overlay: "오버레이", alerts: "경고", voice: "음성", about: "소개" },
+    pilot: "조종사", ship: "함선", loc: "위치", connected: "연결됨", demo: "데모",
+    footer: "비공식 동반 프로그램 · 로컬 텔레메트리", maker: "제작: GuguguBear",
+    inGame: "게임 중", armistice: "정전 구역", flight: "비행",
+    demoRoute: "데모 항로", hudOn: "HUD 열기", hudOff: "HUD 닫기",
+    speed: "속도", alt: "고도", radar: "레이더 고도", heading: "방위",
+    fuel: "수소 연료", qtFuel: "양자 연료", shields: "실드", hull: "선체", health: "생명", oxygen: "산소",
+    navPanel: "항법 / 양자", shipPanel: "함선 / 전력", pilotPanel: "조종사 / 임무",
+    annPanel: "경보 패널", logPanel: "비행 기록", actionsPanel: "동작", commsPanel: "통신 단말",
+    master: "주 모드", quantum: "양자", dest: "목적지", eta: "도착 예정",
+    gear: "착륙 장치", vtol: "수직 이착륙", lights: "조명", doors: "출입문", lockedDoors: "출입문 잠금",
+    seat: "좌석", contract: "계약", contractName: "데모 항로 · Crusader 순항",
+    hunger: "허기", thirst: "갈증",
+    nominal: "정상", off: "꺼짐", on: "켜짐", idle: "대기", scm: "SCM",
+    deployed: "내림", closed: "닫힘", lockedState: "잠김",
+    warning: "경미", flashing: "경미 점멸",
+    overlayLocked: "잠김", threatRail: "위협 경보", threatMajor: "심각",
+    lockedOn: "조준 고정", lockedDetail: "레이더 고정",
+    dietTitle: "식사 상태", dietWarn: "경고",
+    arrive: "도착", arriveKind: "정거장", arrivePlace: "Port Olisar",
+    confirm: "확인한 뒤에만 전송", ask: "지금 실드는 어때?", reply: "네 면 실드가 모두 있고, 현재 조준 고정은 없습니다.", send: "보내기",
     actionNote: "이 버튼은 모양만 보여 줍니다. 게임으로 동작을 보내지 않습니다.",
     settingsNote: "여기는 화면만 보여 줍니다. 실제 설정은 내려받은 SCT에서 합니다.",
+    overlayFields: "오버레이 항목", autosave: "변경 사항은 자동 저장됩니다",
+    anns: ["전력", "무기", "추진", "실드", "냉각", "양자", "레이더", "접근", "피격", "미사일"],
+    actions: ["착륙 장치", "수직 이착륙", "출입문", "조명", "양자 드라이브", "주 모드", "결합/해제", "핑"],
   },
   ja: {
-    badge: "画面デモ",
+    badge: "動作デモ",
     theme: "テーマ",
+    language: "言語",
     themes: { bridge: "艦橋", day: "昼間", night: "夜間飛行", industrial: "工業", dos: "DOS", lime: "ライム" },
     nav: { dash: "計器", actions: "艦船操作", comms: "通信", tablet: "タブレット", settings: "設定" },
-    pilot: "パイロット",
-    ship: "艦船",
-    loc: "位置",
-    connected: "接続済み",
-    demo: "デモ",
-    footer: "非公式ツール · ローカルテレメトリ",
-    speed: "速度",
-    alt: "高度",
-    heading: "方位",
-    fuel: "水素燃料",
-    shields: "シールド",
-    hull: "船体",
-    quantum: "量子",
-    nominal: "正常",
-    off: "オフ",
-    warning: "衝突警報",
-    locked: "ロックオン",
-    thirst: "渇き",
-    hunger: "空腹",
-    arrive: "Port Olisar に到着",
-    confirm: "確認の後にだけ送ります",
-    ask: "シールドの状態は？",
-    reply: "四面とも残っていて、ロックオンはありません。",
-    overlayNote: "ゲーム内オーバーレイのデモ",
+    tabs: { link: "接続", overlay: "オーバーレイ", alerts: "警告", voice: "音声", about: "について" },
+    pilot: "パイロット", ship: "艦船", loc: "位置", connected: "接続済み", demo: "デモ",
+    footer: "非公式ツール · ローカルテレメトリ", maker: "制作：GuguguBear",
+    inGame: "ゲーム中", armistice: "停戦区域", flight: "飛行",
+    demoRoute: "デモ航路", hudOn: "HUDを開く", hudOff: "HUDを閉じる",
+    speed: "速度", alt: "高度", radar: "レーダー高度", heading: "方位",
+    fuel: "水素燃料", qtFuel: "量子燃料", shields: "シールド", hull: "船体", health: "生命", oxygen: "酸素",
+    navPanel: "航法 / 量子", shipPanel: "艦船 / 電力", pilotPanel: "パイロット / 任務",
+    annPanel: "警報パネル", logPanel: "飛行記録", actionsPanel: "操作", commsPanel: "通信端末",
+    master: "マスターモード", quantum: "量子", dest: "目的地", eta: "到着予定",
+    gear: "ランディングギア", vtol: "VTOL", lights: "ライト", doors: "ドア", lockedDoors: "ドアロック",
+    seat: "座席", contract: "契約", contractName: "デモ航路 · Crusader 巡航",
+    hunger: "空腹", thirst: "渇き",
+    nominal: "正常", off: "オフ", on: "オン", idle: "待機", scm: "SCM",
+    deployed: "展開", closed: "閉鎖", lockedState: "ロック",
+    warning: "軽微", flashing: "軽微点滅",
+    overlayLocked: "ロック中", threatRail: "脅威警報", threatMajor: "重大",
+    lockedOn: "ロックオン", lockedDetail: "レーダーロック",
+    dietTitle: "飲食状態", dietWarn: "警告",
+    arrive: "到着", arriveKind: "ステーション", arrivePlace: "Port Olisar",
+    confirm: "確認の後にだけ送ります", ask: "シールドの状態は？", reply: "四面とも残っていて、ロックオンはありません。", send: "送信",
     actionNote: "これらのボタンは見た目の確認用です。ゲームへ操作は送りません。",
     settingsNote: "ここは画面の見本です。実際の設定はダウンロードした SCT で行います。",
+    overlayFields: "オーバーレイ項目", autosave: "変更は自動保存されます",
+    anns: ["電力", "武器", "推進", "盾", "冷却", "量子", "レーダー", "接近", "被弾", "ミサイル"],
+    actions: ["ランディングギア", "VTOL", "ドア", "ライト", "量子ドライブ", "マスターモード", "結合/解除", "ピング"],
   },
   ru: {
-    badge: "Демонстрация интерфейса",
+    badge: "Рабочая демонстрация",
     theme: "Тема",
+    language: "Язык",
     themes: { bridge: "Мостик", day: "День", night: "Ночной полёт", industrial: "Индустрия", dos: "DOS", lime: "Лайм" },
     nav: { dash: "Панель", actions: "Действия", comms: "Связь", tablet: "Планшет", settings: "Настройки" },
-    pilot: "ПИЛОТ",
-    ship: "КОРАБЛЬ",
-    loc: "МЕСТО",
-    connected: "НА СВЯЗИ",
-    demo: "ДЕМО",
-    footer: "НЕОФИЦИАЛЬНАЯ ПРОГРАММА · ЛОКАЛЬНАЯ ТЕЛЕМЕТРИЯ",
-    speed: "Скорость",
-    alt: "Высота",
-    heading: "Курс",
-    fuel: "Водород",
-    shields: "Щиты",
-    hull: "Корпус",
-    quantum: "Квант",
-    nominal: "НОРМА",
-    off: "ВЫКЛ",
-    warning: "УГРОЗА СТОЛКНОВЕНИЯ",
-    locked: "ЗАХВАТ",
-    thirst: "Жажда",
-    hunger: "Голод",
-    arrive: "Прибытие в Port Olisar",
-    confirm: "Уходит только после вашего подтверждения",
-    ask: "Как там щиты?",
-    reply: "Все четыре стороны на месте, захвата сейчас нет.",
-    overlayNote: "Демо оверлея поверх игры",
+    tabs: { link: "Связь", overlay: "Оверлей", alerts: "Сигналы", voice: "Голос", about: "О программе" },
+    pilot: "ПИЛОТ", ship: "КОРАБЛЬ", loc: "МЕСТО", connected: "НА СВЯЗИ", demo: "ДЕМО",
+    footer: "НЕОФИЦИАЛЬНАЯ ПРОГРАММА · ЛОКАЛЬНАЯ ТЕЛЕМЕТРИЯ", maker: "Автор: GuguguBear",
+    inGame: "В ИГРЕ", armistice: "ПЕРЕМИРИЕ", flight: "ПОЛЁТ",
+    demoRoute: "Демо-маршрут", hudOn: "Открыть HUD", hudOff: "Закрыть HUD",
+    speed: "Скорость", alt: "Высота", radar: "Радарная высота", heading: "Курс",
+    fuel: "Водород", qtFuel: "Квант. топливо", shields: "Щиты", hull: "Корпус", health: "Здоровье", oxygen: "Кислород",
+    navPanel: "НАВ / КВАНТ", shipPanel: "КОРАБЛЬ / ПИТАНИЕ", pilotPanel: "ПИЛОТ / ЗАДАНИЕ",
+    annPanel: "ИНДИКАТОРЫ", logPanel: "ЖУРНАЛ", actionsPanel: "ДЕЙСТВИЯ", commsPanel: "ТЕРМИНАЛ СВЯЗИ",
+    master: "Главный режим", quantum: "Квант", dest: "Цель", eta: "Прибытие",
+    gear: "Шасси", vtol: "VTOL", lights: "Свет", doors: "Двери", lockedDoors: "Замок дверей",
+    seat: "Место", contract: "Контракт", contractName: "Демо-маршрут · Crusader",
+    hunger: "Голод", thirst: "Жажда",
+    nominal: "НОРМА", off: "ВЫКЛ", on: "ВКЛ", idle: "ОЖИДАНИЕ", scm: "SCM",
+    deployed: "ВЫПУЩЕНО", closed: "ЗАКРЫТО", lockedState: "ЗАПЕРТО",
+    warning: "СЛАБО", flashing: "СЛАБО, МИГАЕТ",
+    overlayLocked: "ЗАКРЕПЛЁН", threatRail: "ШИНА УГРОЗ", threatMajor: "КРИТИЧНО",
+    lockedOn: "ЗАХВАТ", lockedDetail: "Захват радаром",
+    dietTitle: "ПИТАНИЕ", dietWarn: "Предупреждение",
+    arrive: "ПРИБЫТИЕ", arriveKind: "СТАНЦИЯ", arrivePlace: "Port Olisar",
+    confirm: "Уходит только после вашего подтверждения", ask: "Как там щиты?", reply: "Все четыре стороны на месте, захвата сейчас нет.", send: "Отправить",
     actionNote: "Эти кнопки только показывают вид. В игру они ничего не отправляют.",
     settingsNote: "Здесь показан только интерфейс. Настоящие настройки находятся в скачанной программе SCT.",
+    overlayFields: "Поля оверлея", autosave: "Изменения сохраняются сами",
+    anns: ["ПИТ", "ОРУЖ", "ТЯГА", "ЩИТ", "ОХЛ", "КВАНТ", "РАДАР", "БЛИЗ", "УДАР", "РАКЕТА"],
+    actions: ["Шасси", "VTOL", "Двери", "Свет", "Квантовый привод", "Главный режим", "Сцепка", "Пинг"],
   },
 };
 
+const ANN_IDS = ["pwr", "wpn", "thr", "shld", "cool", "qdrv", "radr", "prox", "hit", "misl"] as const;
+
+let tick = 0;
+let timer = 0;
+
 function esc(value: string) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+}
+
+function live() {
+  const t = tick / 8;
+  return {
+    speed: 486 + Math.sin(t) * 28,
+    alt: 1240 + Math.sin(t / 1.7) * 70,
+    radar: 1188 + Math.sin(t / 1.7) * 64,
+    heading: (84 + tick * 0.35) % 360,
+    h2: Math.max(0.42, 0.81 - (tick % 180) * 0.0014),
+    qt: 0.93,
+    shields: 0.76 + Math.sin(t / 2.4) * 0.04,
+    hull: 0.97,
+    health: 0.99,
+    oxygen: 0.88,
+    proxWarn: tick % 36 > 24,
+    hitFlash: tick % 48 > 42,
+  };
+}
+
+function pct(value: number) {
+  return `${Math.round(value * 100)}%`;
+}
+
+function segs(value: number) {
+  const on = Math.round(value * 16);
+  return `<div class="seg">${Array.from({ length: 16 }, (_, i) => `<i class="${i < on ? "on" : ""}"></i>`).join("")}</div>`;
+}
+
+function gauge(label: string, value: string, ratio?: number) {
+  return `<div class="gauge panel"><div class="label">${esc(label)}</div><div class="value" data-live="${esc(label)}">${esc(value)}</div>${ratio == null ? `<div class="rule"></div>` : segs(ratio)}</div>`;
+}
+
+function kv(label: string, value: string, liveKey = "") {
+  return `<div class="kv"><span class="k">${esc(label)}</span><span class="v"${liveKey ? ` data-live="${esc(liveKey)}"` : ""}>${esc(value)}</span></div>`;
+}
+
+function panel(title: string, body: string) {
+  return `<section class="panel"><div class="panel-h"><h2>${esc(title)}</h2></div><div class="panel-b">${body}</div></section>`;
 }
 
 function navFor(page: DemoPage) {
@@ -289,78 +390,154 @@ function navFor(page: DemoPage) {
   return "dash";
 }
 
-function body(page: DemoPage, t: DemoCopy, lang: Lang) {
-  if (page === "overlay") {
-    return `<div class="demo-hud">
-      <div class="demo-hud-top"><b>SCT</b><span>${esc(t.demo)} · ${esc(t.connected)}</span></div>
-      <div class="demo-flight"><div><small>${esc(t.speed)}</small><b>512.4</b></div><div><small>${esc(t.alt)}</small><b>1280</b></div><div><small>${esc(t.heading)}</small><b>084°</b></div></div>
-      <div class="demo-bar w81"><span>${esc(t.fuel)}</span><i></i><em>81%</em></div>
-      <div class="demo-bar w76"><span>${esc(t.shields)}</span><i></i><em>76%</em></div>
-      <div class="demo-bar w97"><span>${esc(t.hull)}</span><i></i><em>97%</em></div>
-      <p>${esc(t.overlayNote)}</p>
-    </div>`;
-  }
+function settingsTab(page: DemoPage) {
+  if (page === "hud-settings") return "overlay";
+  if (page === "alerts") return "alerts";
+  if (page === "voice-settings") return "voice";
+  if (page === "about") return "about";
+  return "link";
+}
+
+function isGameScene(page: DemoPage) {
+  return page === "overlay" || page === "threat" || page === "diet" || page === "arrival";
+}
+
+function lamps(t: DemoCopy, page: DemoPage) {
+  const data = live();
+  const states = [
+    ["on", t.nominal],
+    ["on", t.nominal],
+    ["on", t.nominal],
+    ["on", t.nominal],
+    ["on", t.nominal],
+    ["", t.off],
+    [page === "threat" ? "bad" : "on", page === "threat" ? t.lockedOn : t.nominal],
+    [data.proxWarn ? "warn" : "on", data.proxWarn ? t.warning : t.nominal],
+    [data.hitFlash ? "warn" : "", data.hitFlash ? t.flashing : t.off],
+    ["", t.off],
+  ] as const;
+  const caution = states.some((item) => item[0] === "warn");
+  const critical = states.some((item) => item[0] === "bad");
+  return `<div class="ann-rail ${critical ? "critical" : caution ? "caution" : ""}" data-ann-rail>${ANN_IDS.map((id, index) => {
+    const [cls, text] = states[index];
+    return `<div class="lamp ${cls}" data-lamp="${id}"><i class="pip"></i><div class="n">${esc(t.anns[index])}</div><div class="s">${esc(text)}</div></div>`;
+  }).join("")}</div>`;
+}
+
+function hud(t: DemoCopy) {
+  const data = live();
+  const bars = [
+    [t.fuel, data.h2],
+    [t.qtFuel, data.qt],
+    [t.shields, data.shields],
+    [t.hull, data.hull],
+    [t.health, data.health],
+    [t.oxygen, data.oxygen],
+  ] as const;
+  return `<div class="hud">
+    <div class="top"><div class="brand"><div class="title">SCT</div><div class="mode scm">${esc(t.scm)}</div></div><div class="meta">${esc(t.overlayLocked)} · ${esc(t.connected)}</div></div>
+    <div class="flight">
+      <div class="primary"><div class="k">${esc(t.speed)}</div><div class="v"><b data-live="hud-speed">${data.speed.toFixed(1)}</b><small>m/s</small></div></div>
+      <div class="primary"><div class="k">${esc(t.alt)}</div><div class="v"><b data-live="hud-alt">${Math.round(data.alt)}</b><small>m</small></div></div>
+      <div class="primary"><div class="k">${esc(t.radar)}</div><div class="v"><b data-live="hud-radar">${Math.round(data.radar)}</b><small>m</small></div></div>
+      <div class="primary"><div class="k">${esc(t.heading)}</div><div class="v"><b data-live="hud-heading">${String(Math.round(data.heading)).padStart(3, "0")}</b><small>°</small></div></div>
+    </div>
+    <div class="bars">${[
+      ["h2", t.fuel, data.h2],
+      ["qt", t.qtFuel, data.qt],
+      ["shields", t.shields, data.shields],
+      ["hull", t.hull, data.hull],
+      ["health", t.health, data.health],
+      ["oxygen", t.oxygen, data.oxygen],
+    ].map(([id, label, ratio]) => `<div class="bar"><div class="k">${esc(String(label))}</div><div class="track"><i data-bar="${id}"></i></div><div class="v" data-live="bar-${id}">${pct(Number(ratio))}</div></div>`).join("")}</div>
+    <div class="chips">
+      <div class="chip on"><span class="k">${esc(t.gear)}</span><span class="v">${esc(t.deployed)}</span></div>
+      <div class="chip"><span class="k">${esc(t.vtol)}</span><span class="v">${esc(t.off)}</span></div>
+      <div class="chip on"><span class="k">${esc(t.lights)}</span><span class="v">${esc(t.on)}</span></div>
+    </div>
+    <div class="path">RSI Aurora Mk I MR · Stanton / Crusader / Port Olisar</div>
+  </div>`;
+}
+
+function gameScene(page: DemoPage, t: DemoCopy) {
+  const alert = page === "threat"
+    ? `<div class="threat-hull"><div class="stripes"></div><div class="sweep"></div><header class="head"><span class="beacon"></span><span class="rail-label">${esc(t.threatRail)}</span><span class="rule"></span><span class="level">${esc(t.threatMajor)}</span></header><article class="card"><div class="zh">${esc(t.lockedOn)}</div><div class="detail">${esc(t.lockedDetail)}</div></article></div>`
+    : page === "diet"
+      ? `<div class="diet-panel warn"><div class="scan"></div><div class="kicker">${esc(t.dietTitle)}</div><div class="level">${esc(t.dietWarn)}</div><div class="line">${esc(t.thirst)} 42%</div><div class="meta">${esc(t.dietWarn)}</div><div class="line">${esc(t.hunger)} 38%</div><div class="meta">${esc(t.dietWarn)}</div></div>`
+      : page === "arrival"
+        ? `<div class="arrival-panel"><div class="bar"></div><div class="kicker">${esc(t.arrive)} · ${esc(t.arriveKind)}</div><div class="place">${esc(t.arrivePlace)}</div><div class="path">Stanton / Crusader / Port Olisar</div></div>`
+        : "";
+  return `<div class="game-scene">
+    <div class="game-sky" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
+    ${hud(t)}
+    ${alert}
+  </div>`;
+}
+
+function dash(t: DemoCopy) {
+  const data = live();
+  return `<div class="dash">
+    <div class="cmd">
+      <button class="btn" type="button">${esc(t.demoRoute)}</button>
+      <button class="btn" type="button" data-demo-page="overlay">${esc(t.hudOn)}</button>
+      <span class="meta">RSI Aurora Mk I MR</span>
+    </div>
+    <div class="grid cols-4">
+      ${gauge(t.speed, `${data.speed.toFixed(1)} m/s`)}
+      ${gauge(t.alt, `${Math.round(data.alt)} m`)}
+      ${gauge(t.heading, `${String(Math.round(data.heading)).padStart(3, "0")}°`)}
+      ${gauge(t.fuel, pct(data.h2), data.h2)}
+      ${gauge(t.qtFuel, pct(data.qt), data.qt)}
+      ${gauge(t.shields, pct(data.shields), data.shields)}
+      ${gauge(t.hull, pct(data.hull), data.hull)}
+      ${gauge(t.health, pct(data.health), data.health)}
+    </div>
+    <div class="sys">
+      ${panel(t.navPanel, `${kv(t.master, t.scm)}${kv(t.quantum, t.idle)}${kv(t.dest, "Port Olisar")}${kv(t.eta, "—")}${kv(t.radar, `${Math.round(data.radar)} m`, "radar")}${kv(t.gear, t.deployed)}${kv(t.vtol, t.off)}`)}
+      ${panel(t.shipPanel, `${kv(t.lights, t.on)}${kv(t.doors, t.closed)}${kv(t.lockedDoors, t.lockedState)}${kv(t.shields, pct(data.shields), "panel-shields")}${kv(t.fuel, pct(data.h2), "panel-fuel")}`)}
+      ${panel(t.pilotPanel, `${kv(t.oxygen, pct(data.oxygen))}${kv(t.hunger, "64%")}${kv(t.thirst, "71%")}${kv(t.seat, `${t.pilot} / ${t.flight}`)}<div class="kv"><span class="k">${esc(t.contract)}</span><span class="v">${esc(t.contractName)}</span></div>`)}
+    </div>
+    ${panel(t.annPanel, lamps(t, "dashboard"))}
+    ${panel(t.logPanel, `${kv("12:04:18", t.arrivePlace)}${kv("12:03:02", "Crusader")}${kv("12:01:44", t.demoRoute)}`)}
+  </div>`;
+}
+
+function body(page: DemoPage, t: DemoCopy) {
+  if (isGameScene(page)) return gameScene(page, t);
   if (page === "actions") {
-    const labels = lang === "zh-CN" ? ["起落架", "垂直起降", "舱门", "灯光", "量子驱动", "主模式"]
-      : lang === "zh-TW" ? ["起落架", "垂直起降", "艙門", "燈光", "量子驅動", "主模式"]
-      : lang === "de" ? ["Fahrwerk", "VTOL", "Türen", "Licht", "Quantenantrieb", "Hauptmodus"]
-      : lang === "ko" ? ["착륙 장치", "수직 이착륙", "출입문", "조명", "양자 드라이브", "주 모드"]
-      : lang === "ja" ? ["ランディングギア", "VTOL", "ドア", "ライト", "量子ドライブ", "マスターモード"]
-      : lang === "ru" ? ["Шасси", "VTOL", "Двери", "Свет", "Квантовый привод", "Главный режим"]
-      : ["Landing gear", "VTOL", "Doors", "Lights", "Quantum drive", "Master mode"];
-    return `<div class="demo-actions">${labels.map((name) => `<button type="button">${esc(name)}</button>`).join("")}<p>${esc(t.actionNote)}</p></div>`;
-  }
-  if (page === "tablet") {
-    return `<div class="demo-settings"><p>${esc(t.settingsNote)}</p><div class="demo-row"><span>LAN</span><b>192.168.1.20</b></div></div>`;
-  }
-  if (page === "threat") {
-    return `<div class="demo-alert bad"><b>${esc(t.locked)}</b><span>${esc(t.confirm)}</span></div>`;
-  }
-  if (page === "diet") {
-    return `<div class="demo-alert warn"><b>${esc(t.thirst)} · ${esc(t.hunger)}</b><span>42% · 38%</span></div>`;
-  }
-  if (page === "arrival") {
-    return `<div class="demo-alert"><b>${esc(t.arrive)}</b><span>Stanton / Crusader</span></div>`;
+    return panel(t.actionsPanel, `<p class="muted">${esc(t.actionNote)}</p><div class="actions">${t.actions.map((name) => `<button class="btn action-key" type="button" data-demo-action>${esc(name)}</button>`).join("")}</div>`);
   }
   if (page === "comms") {
-    return `<div class="demo-chat"><p class="user">${esc(t.ask)}</p><p>${esc(t.reply)}</p><p class="muted">${esc(t.confirm)}</p></div>`;
+    return `<div class="chat panel"><div class="panel-h"><h2>${esc(t.commsPanel)}</h2></div><div class="panel-b"><div class="msg user">${esc(t.ask)}</div><div class="msg">${esc(t.reply)}</div><p class="muted">${esc(t.confirm)}</p><div class="composer"><input disabled value="${esc(t.ask)}" /><button class="btn primary" type="button">${esc(t.send)}</button></div></div></div>`;
   }
-  if (page === "alerts") {
-    return `<div class="demo-settings"><p>${esc(t.settingsNote)}</p><div class="demo-row"><span>${esc(t.fuel)}</span><b>25%</b></div><div class="demo-row"><span>${esc(t.shields)}</span><b>25%</b></div><div class="demo-row"><span>${esc(t.thirst)}</span><b>40%</b></div></div>`;
+  if (page === "tablet") {
+    return `<div class="settings-pane">${panel(t.nav.tablet, `<p class="muted">${esc(t.settingsNote)}</p>${kv("LAN", "192.168.1.20")}${kv("PIN", "••••••")}`)}</div>`;
   }
-  if (page === "hud-settings") {
-    return `<div class="demo-settings"><p>${esc(t.settingsNote)}</p><div class="demo-row"><span>${esc(t.speed)}</span><b>ON</b></div><div class="demo-row"><span>${esc(t.alt)}</span><b>ON</b></div><div class="demo-row"><span>${esc(t.heading)}</span><b>ON</b></div></div>`;
+  if (page === "settings" || page === "alerts" || page === "hud-settings" || page === "voice-settings" || page === "about") {
+    const tab = settingsTab(page);
+    const tabs = (["link", "overlay", "alerts", "voice", "about"] as const).map((id) => {
+      const target = id === "overlay" ? "hud-settings" : id === "alerts" ? "alerts" : id === "voice" ? "voice-settings" : id === "about" ? "about" : "settings";
+      return `<button class="btn ${tab === id ? "primary" : ""}" type="button" data-demo-page="${target}">${esc(t.tabs[id])}</button>`;
+    }).join("");
+    const pane = tab === "overlay"
+      ? panel(t.overlayFields, `<div class="field-grid">${[t.speed, t.alt, t.heading, t.fuel, t.qtFuel, t.shields, t.hull, t.master].map((name) => `<label class="check"><input type="checkbox" checked disabled />${esc(name)}</label>`).join("")}</div>`)
+      : tab === "alerts"
+        ? panel(t.tabs.alerts, `${kv(t.fuel, "25%")}${kv(t.shields, "25%")}${kv(t.thirst, "40%")}${kv(t.hunger, "40%")}`)
+        : tab === "voice"
+          ? panel(t.tabs.voice, `${kv(t.arrive, t.on)}${kv(t.lockedOn, t.on)}${kv(t.dietTitle, t.on)}`)
+          : tab === "about"
+            ? panel(t.tabs.about, `<p>${esc(t.maker)}</p><p class="muted">${esc(t.settingsNote)}</p>`)
+            : panel(t.tabs.link, `${kv("Game Telemetry", t.connected)}${kv(t.theme, t.themes.bridge)}<p class="muted">${esc(t.autosave)}</p>`);
+    return `<div class="settings-layout"><div class="settings-tabs">${tabs}<span class="muted">${esc(t.autosave)}</span></div>${pane}</div>`;
   }
-  if (page === "voice-settings") {
-    return `<div class="demo-settings"><p>${esc(t.settingsNote)}</p><div class="demo-row"><span>${esc(t.arrive)}</span><b>ON</b></div><div class="demo-row"><span>${esc(t.locked)}</span><b>ON</b></div></div>`;
-  }
-  if (page === "about") {
-    return `<div class="demo-settings"><p>${esc(t.settingsNote)}</p><div class="demo-row"><span>SCT</span><b>GuguguBear</b></div></div>`;
-  }
-  if (page === "settings") {
-    return `<div class="demo-settings"><p>${esc(t.settingsNote)}</p><div class="demo-row"><span>${esc(t.theme)}</span><b>${esc(t.themes.bridge)}</b></div><div class="demo-row"><span>Game Telemetry</span><b>${esc(t.connected)}</b></div></div>`;
-  }
-  return `<div class="demo-dash">
-    <div class="demo-gauges">
-      <div><small>${esc(t.speed)}</small><b>512.4 km/h</b></div>
-      <div><small>${esc(t.alt)}</small><b>1280 m</b></div>
-      <div><small>${esc(t.heading)}</small><b>084°</b></div>
-      <div><small>${esc(t.fuel)}</small><b>81%</b></div>
-    </div>
-    <div class="demo-lamps">
-      <span class="on">PWR<b>${esc(t.nominal)}</b></span>
-      <span class="on">WPN<b>${esc(t.nominal)}</b></span>
-      <span class="on">SHLD<b>${esc(t.nominal)}</b></span>
-      <span>QDRV<b>${esc(t.off)}</b></span>
-      <span class="warn">PROX<b>${esc(t.warning)}</b></span>
-    </div>
-  </div>`;
+  return dash(t);
 }
 
 export function demoHtml(lang: Lang, theme: DemoTheme, page: DemoPage) {
   const t = COPY[lang];
   const active = navFor(page);
-  return `<div class="sct-demo" data-theme="${theme}">
+  const game = isGameScene(page);
+  return `<div class="sct-demo ${game ? "game-mode" : ""}" data-theme="${theme}" data-page="${page}">
     <div class="demo-badge">${esc(t.badge)}</div>
     <div class="demo-shell">
       <div class="demo-title">
@@ -371,15 +548,93 @@ export function demoHtml(lang: Lang, theme: DemoTheme, page: DemoPage) {
           <div><small>${esc(t.loc)}</small><b>Stanton / Crusader / Port Olisar</b></div>
         </div>
         <div class="demo-prefs">
+          <select data-demo-lang aria-label="${esc(t.language)}">${LANGS.map((item) => `<option value="${item.id}" ${item.id === lang ? "selected" : ""}>${esc(item.name)}</option>`).join("")}</select>
           <select data-demo-theme aria-label="${esc(t.theme)}">${DEMO_THEMES.map((id) => `<option value="${id}" ${id === theme ? "selected" : ""}>${esc(t.themes[id])}</option>`).join("")}</select>
         </div>
         <div class="demo-status">${esc(t.demo)} · ${esc(t.connected)}</div>
+        <div class="win-controls" aria-hidden="true"><span>─</span><span>□</span><span>×</span></div>
       </div>
       <div class="demo-rail">
         ${(["dash", "actions", "comms", "tablet", "settings"] as const).map((id, index) => `<button type="button" data-demo-page="${id === "dash" ? "dashboard" : id}" class="${active === id ? "active" : ""}"><span>0${index + 1}</span>${esc(t.nav[id])}</button>`).join("")}
+        <div class="rail-meta">${esc(t.inGame)} · ${esc(t.armistice)} · ${esc(t.flight)}</div>
       </div>
-      <div class="demo-main">${body(page, t, lang)}</div>
-      <div class="demo-foot"><span>${esc(t.footer)}</span><span>PILOT / FLIGHT</span></div>
+      <div class="demo-main">${body(page, t)}</div>
+      <div class="demo-foot"><span>${esc(t.footer)} · ${esc(t.maker)}</span><span>${esc(t.pilot)} / ${esc(t.flight)}</span></div>
     </div>
   </div>`;
 }
+
+function paintBars(root: HTMLElement) {
+  const data = live();
+  const ratios: Record<string, number> = {
+    h2: data.h2,
+    qt: data.qt,
+    shields: data.shields,
+    hull: data.hull,
+    health: data.health,
+    oxygen: data.oxygen,
+  };
+  root.querySelectorAll<HTMLElement>("[data-bar]").forEach((node) => {
+    const ratio = ratios[node.dataset.bar ?? ""] ?? data.h2;
+    node.style.width = pct(ratio);
+    const value = node.closest(".bar")?.querySelector(".v");
+    if (value) value.textContent = pct(ratio);
+  });
+}
+
+function paintLive(root: HTMLElement, lang: Lang, page: DemoPage) {
+  const t = COPY[lang];
+  const data = live();
+  const set = (key: string, value: string) => {
+    root.querySelectorAll(`[data-live="${key}"]`).forEach((node) => {
+      node.textContent = value;
+    });
+  };
+  set(t.speed, `${data.speed.toFixed(1)} m/s`);
+  set(t.alt, `${Math.round(data.alt)} m`);
+  set(t.heading, `${String(Math.round(data.heading)).padStart(3, "0")}°`);
+  set(t.fuel, pct(data.h2));
+  set(t.shields, pct(data.shields));
+  set("radar", `${Math.round(data.radar)} m`);
+  set("panel-shields", pct(data.shields));
+  set("panel-fuel", pct(data.h2));
+  set("hud-speed", data.speed.toFixed(1));
+  set("hud-alt", String(Math.round(data.alt)));
+  set("hud-radar", String(Math.round(data.radar)));
+  set("hud-heading", String(Math.round(data.heading)).padStart(3, "0"));
+  root.querySelectorAll(".seg").forEach((seg, index) => {
+    const ratios = [data.h2, data.qt, data.shields, data.hull, data.health];
+    const ratio = ratios[index] ?? data.h2;
+    const on = Math.round(ratio * 16);
+    seg.querySelectorAll("i").forEach((bit, bitIndex) => bit.classList.toggle("on", bitIndex < on));
+  });
+  const rail = root.querySelector("[data-ann-rail]");
+  if (rail) {
+    const next = lamps(t, page);
+    const wrap = document.createElement("div");
+    wrap.innerHTML = next;
+    const fresh = wrap.firstElementChild;
+    if (fresh) rail.replaceWith(fresh);
+  }
+  paintBars(root);
+}
+
+export function stopDemo() {
+  if (timer) window.clearInterval(timer);
+  timer = 0;
+}
+
+export function mountDemo(lang: Lang, page: DemoPage) {
+  stopDemo();
+  document.querySelectorAll<HTMLElement>(".sct-demo").forEach((root) => {
+    paintLive(root, lang, (root.dataset.page as DemoPage) || page);
+    paintBars(root);
+  });
+  timer = window.setInterval(() => {
+    tick += 1;
+    document.querySelectorAll<HTMLElement>(".sct-demo").forEach((root) => {
+      paintLive(root, lang, (root.dataset.page as DemoPage) || page);
+    });
+  }, 280);
+}
+

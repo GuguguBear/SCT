@@ -89,9 +89,9 @@ button, select { font: inherit; }
 .hero { padding: 72px 0 36px; }
 .hero-grid {
   display: grid;
-  grid-template-columns: 1.05fr 0.95fr;
-  gap: 40px;
-  align-items: center;
+  grid-template-columns: 1fr;
+  gap: 28px;
+  align-items: start;
 }
 .kicker {
   color: var(--accent);
@@ -143,9 +143,11 @@ h1 {
 .meta b { color: var(--text); font-weight: 600; }
 
 .hero-shot {
-  border: 1px solid var(--line);
-  background: #0e171e;
+  margin: 0;
+  border: 0;
+  background: transparent;
   box-shadow: var(--shadow);
+  min-width: 0;
 }
 .hero-shot img { width: 100%; height: auto; }
 
@@ -317,6 +319,15 @@ section { padding: 52px 0; }
 .about-site .btn { min-width: 88px; }
 .about-contact { color: var(--muted); line-height: 1.7; }
 .about-contact p { margin: 0 0 10px; }
+.about-conduct {
+  display: grid;
+  gap: 12px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.about-conduct p { margin: 0; color: var(--muted); line-height: 1.7; }
+.about-conduct a { color: var(--accent); }
 .about-fankit {
   display: grid;
   gap: 10px;

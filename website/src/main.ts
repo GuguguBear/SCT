@@ -1,5 +1,5 @@
-import { ABOUT, ABOUT_SITES } from "./about";
-import { demoHtml, DEMO_THEMES, type DemoPage, type DemoTheme } from "./demo";
+import { ABOUT, ABOUT_SITES, CONDUCT_URL } from "./about";
+import { demoHtml, DEMO_THEMES, mountDemo, stopDemo, type DemoPage, type DemoTheme } from "./demo";
 import { GUIDE } from "./guide";
 import { COPY, detectLang, LANGS, normalizeLang, type Lang } from "./i18n";
 import "./demo.css";
@@ -215,14 +215,12 @@ function homeHtml() {
             <h2>${escapeHtml(t.shotsTitle)}</h2>
             <p>${escapeHtml(t.shotsLead)}</p>
           </div>
-          <div class="gallery">
-            <div class="thumbs">
+          <div class="demo-run">
+            <div class="demo-scenes">
               ${t.shots.map((item) => `<button class="thumb ${item.id === shot.id ? "active" : ""}" data-shot="${item.id}" type="button"><b>${escapeHtml(item.title)}</b><small>${escapeHtml(item.body)}</small></button>`).join("")}
             </div>
-            <div>
-              <div class="stage demo-stage">${demoHtml(lang, demoTheme, shot.id as DemoPage)}</div>
-              <p class="caption">${escapeHtml(shot.title)} · ${escapeHtml(shot.body)}</p>
-            </div>
+            <div class="stage demo-stage">${demoHtml(lang, demoTheme, shot.id as DemoPage)}</div>
+            <p class="caption">${escapeHtml(shot.title)} · ${escapeHtml(shot.body)}</p>
           </div>
         </div>
       </section>
@@ -382,6 +380,18 @@ function aboutHtml() {
           </div>
         </div>
       </section>
+      <section id="conduct">
+        <div class="wrap">
+          <div class="section-head">
+            <h2>${escapeHtml(about.conductTitle)}</h2>
+            <p>${escapeHtml(about.conductLead)}</p>
+          </div>
+          <div class="about-conduct">
+            ${about.conduct.map((item) => `<p>${escapeHtml(item)}</p>`).join("")}
+            <p><a href="${CONDUCT_URL}" target="_blank" rel="noopener noreferrer">${escapeHtml(about.conductCite)}</a></p>
+          </div>
+        </div>
+      </section>
       <section>
         <div class="wrap">
           <div class="section-head">
@@ -438,12 +448,28 @@ function bind() {
       render();
     });
   });
+  app.querySelectorAll("[data-demo-lang]").forEach((node) => {
+    node.addEventListener("change", (event) => {
+      lang = normalizeLang((event.target as { value?: string }).value ?? lang);
+      localStorage.setItem(STORE_KEY, lang);
+      history.replaceState({}, "", pagePath(lang, page));
+      render();
+    });
+  });
+  app.querySelectorAll("[data-demo-action]").forEach((node) => {
+    node.addEventListener("click", () => {
+      const caption = document.querySelector("#shots .caption");
+      if (caption) caption.textContent = COPY[lang].shotsLead;
+    });
+  });
 }
 
 function render() {
+  stopDemo();
   updateSeo(lang, page);
   app.innerHTML = `${headerHtml()}${page === "guide" ? guideHtml() : page === "about" ? aboutHtml() : homeHtml()}${footerHtml()}`;
   bind();
+  if (page === "home") mountDemo(lang, shotId);
 }
 
 async function loadVersion() {
