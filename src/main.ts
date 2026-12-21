@@ -899,6 +899,7 @@ function settingsPane() {
               <button class="btn" id="overlay-unlock">${t("settings.unlock")}</button>
               <button class="btn primary" id="overlay-lock">${t("settings.lock")}</button>
               <button class="btn" id="hud-layout-start">${t("settings.hudLayout")}</button>
+              <button class="btn" id="hud-layout-reset">${t("settings.hudLayoutReset")}</button>
               <button class="btn primary" id="hud-layout-done">${t("settings.hudLayoutDone")}</button>
             </div>
             <p class="muted">${t("settings.hudLayoutHelp")}</p>
@@ -1574,6 +1575,14 @@ function bind() {
     await saveSettingsQuiet().catch(() => undefined);
     await api.startHudLayout();
     setNoticeKey("settings.hudLayoutHelp");
+    render();
+  });
+  app.querySelector("#hud-layout-reset")?.addEventListener("click", async () => {
+    window.clearTimeout(settingsSaveTimer);
+    await saveSettingsQuiet().catch(() => undefined);
+    await api.resetHudLayout();
+    settings = await api.getSettings();
+    setNoticeKey("settings.hudLayoutResetDone");
     render();
   });
   app.querySelector("#hud-layout-done")?.addEventListener("click", async () => {

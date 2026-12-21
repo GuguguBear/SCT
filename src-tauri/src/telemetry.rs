@@ -133,7 +133,9 @@ fn speech_worker(app: AppHandle) {
 
 pub async fn connect_game(app: AppHandle, endpoint: String, passphrase: String) -> Result<(), String> {
     stop_session(&app).await;
-    start_session(app, endpoint, passphrase, false).await
+    start_session(app.clone(), endpoint, passphrase, false).await?;
+    restore_hud_layout_samples(&app);
+    Ok(())
 }
 
 pub async fn start_demo(app: AppHandle) -> Result<(), String> {
@@ -151,7 +153,9 @@ pub async fn start_demo(app: AppHandle) -> Result<(), String> {
         *state.mock.lock().await = Some(mock);
         state.demo.store(true, std::sync::atomic::Ordering::SeqCst);
     }
-    start_session(app, addr, DEMO_PASSPHRASE.into(), true).await
+    start_session(app.clone(), addr, DEMO_PASSPHRASE.into(), true).await?;
+    restore_hud_layout_samples(&app);
+    Ok(())
 }
 
 pub async fn disconnect(app: AppHandle) -> Result<(), String> {
@@ -171,7 +175,14 @@ pub async fn disconnect(app: AppHandle) -> Result<(), String> {
         ..Snapshot::default()
     };
     let _ = app.emit("telemetry", state.snapshot.lock().await.clone());
+    restore_hud_layout_samples(&app);
     Ok(())
+}
+
+fn restore_hud_layout_samples(app: &AppHandle) {
+    if crate::hud_editing(app) {
+        crate::emit_hud_layout_samples(app);
+    }
 }
 
 async fn start_session(
@@ -340,7 +351,7 @@ async fn pump(app: AppHandle, receivers: stream::Receivers) {
                         None,
                     );
                 }
-                if show_popup {
+                if show_popup && !crate::hud_editing(&app) {
                     let popup_app = app.clone();
                     let popup_alert = alert.clone();
                     tauri::async_runtime::spawn(async move {
@@ -352,7 +363,7 @@ async fn pump(app: AppHandle, receivers: stream::Receivers) {
 
         let boarded = state.boards.lock().observe(&snapshot);
         if let Some(alert) = boarded {
-            if settings.board_alert_enabled {
+            if settings.board_alert_enabled && !crate::hud_editing(&app) {
                 let _ = crate::show_board(&app, alert).await;
             } else if settings.voice_enabled
                 && settings.callout_on("board")
@@ -383,11 +394,14 @@ async fn pump(app: AppHandle, receivers: stream::Receivers) {
             let active_threats = watch.visible_threats(&snapshot);
             (threat_edges, state_lines, active_threats, door_alerts, threat_voice)
         };
-        if settings.door_alert_enabled && !door_alerts.is_empty() {
+        let editing_hud = crate::hud_editing(&app);
+        if !editing_hud && settings.door_alert_enabled && !door_alerts.is_empty() {
             let _ = crate::show_door(&app, door_alerts).await;
         }
 
-        if settings.threat_alert_enabled {
+        if editing_hud {
+            // Layout samples stay on screen until the player saves HUD positions.
+        } else if settings.threat_alert_enabled {
             let _ = app.emit("threat-state", active_threats.clone());
             let _ = crate::apply_threat_window(&app, !active_threats.is_empty()).await;
         } else {
@@ -449,7 +463,9 @@ async fn pump(app: AppHandle, receivers: stream::Receivers) {
         }
 
         let (diet_alerts, diet_voice) = state.diets.lock().observe(&snapshot, &settings);
-        if settings.diet_alert_enabled {
+        if crate::hud_editing(&app) {
+            // Keep the diet layout sample while HUD positions are being adjusted.
+        } else if settings.diet_alert_enabled {
             let _ = app.emit("diet-state", diet_alerts.clone());
             let _ = crate::apply_diet_window(&app, !diet_alerts.is_empty()).await;
         } else {

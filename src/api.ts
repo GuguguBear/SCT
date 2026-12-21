@@ -20,6 +20,7 @@ export const api = {
   lockOverlay: () => invoke<SettingsView>("lock_overlay"),
   hideFavoritesMenu: () => invoke<void>("hide_favorites_menu"),
   startHudLayout: () => invoke<void>("start_hud_layout"),
+  resetHudLayout: () => invoke<void>("reset_hud_layout"),
   finishHudLayout: () => invoke<void>("finish_hud_layout"),
   listVoices: () => invoke<VoiceInfo[]>("list_voices"),
   previewVoice: (lang: "zh" | "en") => invoke<void>("preview_voice", { lang }),

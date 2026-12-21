@@ -607,7 +607,7 @@ async fn emit_hud_style(app: &AppHandle) {
     let _ = app.emit("hud-style", HudStyle { editing, opacity });
 }
 
-fn hud_editing(app: &AppHandle) -> bool {
+pub(crate) fn hud_editing(app: &AppHandle) -> bool {
     app.state::<AppState>().hud_layout.load(Ordering::SeqCst)
 }
 
@@ -700,9 +700,21 @@ async fn start_hud_layout(app: AppHandle) -> Result<(), String> {
     tokio::time::sleep(std::time::Duration::from_millis(450)).await;
     if hud_editing(&app) {
         emit_hud_layout_samples(&app);
-        arrange_hud_layout_windows(&app);
         emit_hud_style(&app).await;
     }
+    Ok(())
+}
+
+#[tauri::command]
+async fn reset_hud_layout(app: AppHandle) -> Result<(), String> {
+    if !hud_editing(&app) {
+        start_hud_layout(app.clone()).await?;
+    }
+    pack_hud_layout_windows(&app);
+    for label in HUD_LABELS {
+        persist_hud_pos(&app, label).await;
+    }
+    emit_hud_style(&app).await;
     Ok(())
 }
 
@@ -760,7 +772,7 @@ async fn refresh_hud_layout_preview(app: &AppHandle) {
     emit_hud_style(app).await;
 }
 
-fn emit_hud_layout_samples(app: &AppHandle) {
+pub(crate) fn emit_hud_layout_samples(app: &AppHandle) {
     let _ = app.emit(
         "threat-state",
         vec![ThreatAlert {
@@ -844,11 +856,6 @@ struct HudBox {
     h: i32,
 }
 
-fn hud_boxes_overlap(a: &HudBox, b: &HudBox) -> bool {
-    let gap = 8;
-    a.x < b.x + b.w + gap && a.x + a.w + gap > b.x && a.y < b.y + b.h + gap && a.y + a.h + gap > b.y
-}
-
 fn clamp_hud_box(item: &mut HudBox, mx: i32, my: i32, mw: i32, mh: i32) -> bool {
     let max_x = mx + (mw - item.w).max(0);
     let max_y = my + (mh - item.h).max(0);
@@ -880,7 +887,7 @@ fn pack_hud_boxes(boxes: &mut [HudBox], x0: i32, y0: i32, width: i32, height: i3
     }
 }
 
-fn arrange_hud_layout_windows(app: &AppHandle) {
+fn pack_hud_layout_windows(app: &AppHandle) {
     let Ok(Some(monitor)) = app.primary_monitor() else {
         return;
     };
@@ -913,22 +920,10 @@ fn arrange_hud_layout_windows(app: &AppHandle) {
         });
     }
 
-    let mut needs_pack = false;
     for item in &mut boxes {
-        if clamp_hud_box(item, mx, my, mw, mh) {
-            needs_pack = true;
-        }
+        clamp_hud_box(item, mx, my, mw, mh);
     }
-    for i in 0..boxes.len() {
-        for j in 0..i {
-            if hud_boxes_overlap(&boxes[i], &boxes[j]) {
-                needs_pack = true;
-            }
-        }
-    }
-    if needs_pack {
-        pack_hud_boxes(&mut boxes, mx, my, mw, mh);
-    }
+    pack_hud_boxes(&mut boxes, mx, my, mw, mh);
     for item in boxes {
         let Some(window) = app.get_webview_window(item.label) else {
             continue;
@@ -1560,6 +1555,7 @@ pub fn run() {
             lock_overlay,
             hide_favorites_menu,
             start_hud_layout,
+            reset_hud_layout,
             finish_hud_layout,
             hud_layout_state,
             list_ai_providers,
