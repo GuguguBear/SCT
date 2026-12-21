@@ -1,3 +1,4 @@
+import { listen } from "@tauri-apps/api/event";
 import { api, onArrival } from "./api";
 import { getLang, normalizeLang, setLang, t } from "./i18n";
 import { applyTheme, themePaint } from "./theme";
@@ -13,6 +14,7 @@ bindHudChrome();
 const root = document.querySelector("#arrival")!;
 let raf = 0;
 let holdTimer = 0;
+let lastAlert: ArrivalAlert | null = null;
 
 function arrivalCopy(alert: ArrivalAlert) {
   const lang = getLang();
@@ -274,6 +276,7 @@ function animate(
 async function show(alert: ArrivalAlert) {
   cancelAnimationFrame(raf);
   window.clearTimeout(holdTimer);
+  lastAlert = alert;
   const settings = await api.getSettings().catch(() => null);
   setLang(normalizeLang(settings?.ui_language));
   applyTheme(settings?.ui_theme);
@@ -331,4 +334,7 @@ if (preview) {
   onArrival((alert) => {
     show(alert).catch(() => undefined);
   });
+  listen<{ editing: boolean }>("hud-style", (event) => {
+    if (event.payload.editing && lastAlert) show(lastAlert).catch(() => undefined);
+  }).catch(() => undefined);
 }

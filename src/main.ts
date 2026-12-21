@@ -1570,6 +1570,8 @@ function bind() {
     }
   });
   app.querySelector("#hud-layout-start")?.addEventListener("click", async () => {
+    window.clearTimeout(settingsSaveTimer);
+    await saveSettingsQuiet().catch(() => undefined);
     await api.startHudLayout();
     setNoticeKey("settings.hudLayoutHelp");
     render();

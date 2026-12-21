@@ -14,6 +14,7 @@ bindHudChrome();
 const root = document.querySelector("#board")!;
 let raf = 0;
 let holdTimer = 0;
+let lastAlert: BoardAlert | null = null;
 
 type BoardStyle = "panel" | "holo" | "banner" | "nav";
 
@@ -277,6 +278,7 @@ function normalizeStyle(value?: string | null): BoardStyle {
 async function show(alert: BoardAlert) {
   cancelAnimationFrame(raf);
   window.clearTimeout(holdTimer);
+  lastAlert = alert;
   const settings = await api.getSettings().catch(() => null);
   setLang(normalizeLang(settings?.ui_language));
   applyTheme(settings?.ui_theme);
@@ -325,5 +327,8 @@ if (preview) {
 } else {
   listen<BoardAlert>("board", (event) => {
     show(event.payload).catch(() => undefined);
+  }).catch(() => undefined);
+  listen<{ editing: boolean }>("hud-style", (event) => {
+    if (event.payload.editing && lastAlert) show(lastAlert).catch(() => undefined);
   }).catch(() => undefined);
 }

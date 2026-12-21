@@ -74,6 +74,7 @@ async fn save_settings(
         || patch.overlay_y.is_some()
         || patch.overlay_width.is_some()
         || patch.overlay_height.is_some();
+    let preview_before = hud_preview_key(&settings);
     apply_patch(&mut settings, patch);
     resolve_voice_defaults(&mut settings);
     // Dragging updates the window first. The settings form can still hold the
@@ -82,12 +83,16 @@ async fn save_settings(
         capture_overlay_geometry(&app, &mut settings);
     }
     save(&settings)?;
+    let preview_dirty = hud_preview_key(&settings) != preview_before;
     let view = settings.redacted();
     drop(settings);
     lan::sync_server(app.clone()).await;
     apply_overlay(&app).await?;
     sync_favorites_hotkey(&app).await;
     emit_hud_style(&app).await;
+    if preview_dirty && hud_editing(&app) {
+        refresh_hud_layout_preview(&app).await;
+    }
     let snapshot = app.state::<AppState>().snapshot.lock().await.clone();
     let visible = view.threat_alert_enabled && !watch::active_threats(&snapshot).is_empty();
     apply_threat_window(&app, visible).await?;
@@ -701,6 +706,60 @@ async fn start_hud_layout(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+fn hud_preview_key(settings: &Settings) -> String {
+    format!(
+        "{}|{}|{}|{}|{}|{}|{}|{}",
+        settings.overlay_style,
+        settings.arrival_alert_style,
+        settings.threat_alert_style,
+        settings.board_alert_style,
+        settings.arrival_panel_width,
+        settings.arrival_panel_height,
+        settings.ui_language,
+        settings.ui_theme
+    )
+}
+
+fn alert_window_size(style: &str, settings: &Settings) -> (f64, f64) {
+    let banner = style == "banner";
+    let nav = style == "nav";
+    let height = if banner {
+        (settings.arrival_panel_height as f64).clamp(120.0, 168.0)
+    } else if nav {
+        (settings.arrival_panel_height as f64).clamp(160.0, 220.0)
+    } else {
+        settings.arrival_panel_height as f64
+    };
+    let width = if nav {
+        520.0
+    } else {
+        settings.arrival_panel_width as f64
+    };
+    (width, height)
+}
+
+fn resize_window_keep_pos(window: &WebviewWindow, width: f64, height: f64) -> Result<(), String> {
+    window
+        .set_size(Size::Logical(LogicalSize::new(width, height)))
+        .map_err(|e| e.to_string())
+}
+
+async fn refresh_hud_layout_preview(app: &AppHandle) {
+    let settings = app.state::<AppState>().settings.lock().await.clone();
+    if let Some(window) = app.get_webview_window("board") {
+        let (width, height) = alert_window_size(&settings.board_alert_style, &settings);
+        let _ = resize_window_keep_pos(&window, width, height);
+        let _ = window.show();
+    }
+    if let Some(window) = app.get_webview_window("arrival") {
+        let (width, height) = alert_window_size(&settings.arrival_alert_style, &settings);
+        let _ = resize_window_keep_pos(&window, width, height);
+        let _ = window.show();
+    }
+    emit_hud_layout_samples(app);
+    emit_hud_style(app).await;
+}
+
 fn emit_hud_layout_samples(app: &AppHandle) {
     let _ = app.emit(
         "threat-state",
@@ -1009,44 +1068,22 @@ fn create_threat(app: &AppHandle) -> Result<(), String> {
 fn place_arrival_window(window: &WebviewWindow, settings: &Settings) -> Result<(), String> {
     let banner = settings.arrival_alert_style == "banner";
     let nav = settings.arrival_alert_style == "nav";
-    let height = if banner {
-        (settings.arrival_panel_height as f64).clamp(120.0, 168.0)
-    } else if nav {
-        (settings.arrival_panel_height as f64).clamp(160.0, 220.0)
-    } else {
-        settings.arrival_panel_height as f64
-    };
+    let (width, height) = alert_window_size(&settings.arrival_alert_style, settings);
     if nav {
-        place_window_left(window, 520.0, height)
+        place_window_left(window, width, height)
     } else {
-        place_window(
-            window,
-            settings.arrival_panel_width as f64,
-            height,
-            banner,
-        )
+        place_window(window, width, height, banner)
     }
 }
 
 fn place_board_window(window: &WebviewWindow, settings: &Settings) -> Result<(), String> {
     let banner = settings.board_alert_style == "banner";
     let nav = settings.board_alert_style == "nav";
-    let height = if banner {
-        (settings.arrival_panel_height as f64).clamp(120.0, 168.0)
-    } else if nav {
-        (settings.arrival_panel_height as f64).clamp(160.0, 220.0)
-    } else {
-        settings.arrival_panel_height as f64
-    };
+    let (width, height) = alert_window_size(&settings.board_alert_style, settings);
     if nav {
-        place_window_left(window, 520.0, height)
+        place_window_left(window, width, height)
     } else {
-        place_window(
-            window,
-            settings.arrival_panel_width as f64,
-            height,
-            banner,
-        )
+        place_window(window, width, height, banner)
     }
 }
 
