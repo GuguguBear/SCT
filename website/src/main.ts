@@ -135,6 +135,7 @@ function headerHtml() {
           <a href="${aboutPath(lang)}">${escapeHtml(t.navAbout)}</a>
           <a href="${home}#download">${escapeHtml(t.navDownload)}</a>
         </nav>
+        <a class="nav-cta" href="/download">${escapeHtml(t.navDownload)}</a>
         <label class="lang">${escapeHtml(t.langLabel)}
           <select id="lang">${LANGS.map((item) => `<option value="${item.id}" ${item.id === lang ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("")}</select>
         </label>
@@ -162,7 +163,7 @@ function homeHtml() {
     <main id="main">
       <section class="hero" id="top">
         <div class="wrap hero-grid">
-          <div>
+          <div class="hero-copy">
             <p class="kicker">${escapeHtml(t.kicker)}</p>
             <h1>${escapeHtml(t.heroTitle)}</h1>
             <p class="lead">${escapeHtml(t.heroLead)}</p>
@@ -176,19 +177,15 @@ function homeHtml() {
               <span>${escapeHtml(t.alphaBadge)}</span>
             </div>
           </div>
+          <aside class="hero-side">
+            <h2>${escapeHtml(t.trustTitle)}</h2>
+            <div class="trust-grid">
+              ${t.trust.map((item) => `<article><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.body)}</p></article>`).join("")}
+            </div>
+          </aside>
           <figure class="hero-shot">
             ${demoHtml(lang, demoTheme, "dashboard")}
           </figure>
-        </div>
-      </section>
-      <section class="trust">
-        <div class="wrap">
-          <div class="section-head">
-            <h2>${escapeHtml(t.trustTitle)}</h2>
-          </div>
-          <div class="trust-grid">
-            ${t.trust.map((item) => `<article><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.body)}</p></article>`).join("")}
-          </div>
         </div>
       </section>
       <div class="wrap">

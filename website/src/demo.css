@@ -387,9 +387,11 @@
 @keyframes pulse-warn { 0%, 100% { box-shadow: 0 0 18px rgba(255, 191, 60, 0.22); } 50% { box-shadow: 0 0 32px rgba(255, 191, 60, 0.46); } }
 .hero-shot { padding: 0; overflow: visible; }
 .stage.demo-stage { display: block; padding: 0; min-height: 0; overflow: visible; }
-.demo-run { display: grid; gap: 12px; }
+.demo-run { display: grid; gap: 16px; }
 .demo-scenes { display: flex; flex-wrap: wrap; gap: 8px; }
-.demo-scenes .thumb { min-width: 140px; }
+.demo-scenes .thumb { min-width: 148px; border-radius: 14px; }
+.demo-stage .sct-demo { border-radius: 18px; overflow: hidden; }
+.hero-shot .sct-demo { border-radius: 16px; overflow: hidden; }
 #shots .wrap, .hero .wrap { width: min(1360px, calc(100% - 32px)); }
 @container (max-width: 980px) {
   .demo-shell { grid-template-rows: auto auto minmax(420px, 1fr) 24px; }
