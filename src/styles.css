@@ -880,6 +880,16 @@ input[type="range"]:focus::-webkit-slider-thumb { box-shadow: 0 0 0 2px rgba(63,
 }
 .form { display: grid; gap: 8px; }
 .form label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+.hotkey-btn {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  letter-spacing: 0.04em;
+}
+.hotkey-btn.listening {
+  border-color: var(--accent);
+  color: var(--accent);
+}
 .form label.check, label.check { display: flex; gap: 8px; align-items: center; color: var(--muted); }
 .form label.check input, label.check input { width: auto; }
 .callout-grid {

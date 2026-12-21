@@ -532,6 +532,7 @@ export const ru: Record<string, string> = {
   "actions.favoriteEmpty": "Перетащите действия сюда, чтобы собрать избранное.",
   "actions.favoriteClick": "Нажатие отправляет это действие.",
   "settings.favoriteHotkey": "Клавиша избранного",
+  "settings.favoriteHotkeyWait": "Нажмите новое сочетание. Esc отменяет.",
   "settings.favoriteStyle": "Меню избранного",
   "settings.favoriteStyle.wheel": "Колесо",
   "settings.favoriteStyle.dial": "Циферблат",

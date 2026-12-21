@@ -817,7 +817,8 @@ function settingsPane() {
           </div>
           <p class="muted">${t("settings.hudLayoutHelp")}</p>
           <p class="muted">${t("settings.overlayHelp")}</p>
-          <label>${t("settings.favoriteHotkey")}<input id="favorite-hotkey" value="${escapeHtml(s?.favorites_hotkey ?? "Alt+Q")}" /></label>
+          <label>${t("settings.favoriteHotkey")}<button class="btn hotkey-btn" type="button" id="favorite-hotkey" data-hotkey="${escapeHtml(s?.favorites_hotkey ?? "Alt+Q")}">${escapeHtml(s?.favorites_hotkey ?? "Alt+Q")}</button></label>
+          <p class="muted" id="favorite-hotkey-hint" hidden>${t("settings.favoriteHotkeyWait")}</p>
           <label>${t("settings.favoriteStyle")}
             <select id="favorite-style">
               <option value="wheel" ${(s?.favorites_menu_style ?? "wheel") === "wheel" ? "selected" : ""}>${t("settings.favoriteStyle.wheel")}</option>
@@ -1339,6 +1340,7 @@ function bind() {
       }, 1200);
     };
   });
+  bindFavoriteHotkey();
   if (page === "settings" || page === "tablet") {
     bindSettingsAutosave();
     refreshAiCatalog().catch(() => undefined);
@@ -1681,7 +1683,7 @@ function settingsPatch() {
     ui_language: text("ui-language", settings?.ui_language ?? getLang()),
     ui_theme: text("ui-theme", settings?.ui_theme ?? "bridge"),
     auto_reconnect: flag("auto-reconnect", settings?.auto_reconnect ?? true),
-    favorites_hotkey: text("favorite-hotkey", settings?.favorites_hotkey ?? "Alt+Q") || "Alt+Q",
+    favorites_hotkey: app.querySelector<HTMLButtonElement>("#favorite-hotkey")?.dataset.hotkey || settings?.favorites_hotkey || "Alt+Q",
     favorites_menu_style: (text("favorite-style", settings?.favorites_menu_style ?? "wheel") || "wheel") as SettingsView["favorites_menu_style"],
     overlay_fields: app.querySelector("[data-overlay-field]")
       ? [...app.querySelectorAll<HTMLInputElement>("[data-overlay-field]")].filter((item) => item.checked).map((item) => item.dataset.overlayField ?? "")
@@ -1698,6 +1700,65 @@ function settingsPatch() {
     diet_notice: num("diet-notice", settings?.diet_notice ?? 0.5),
     diet_warn: num("diet-warn", settings?.diet_warn ?? 0.25),
     diet_critical: num("diet-critical", settings?.diet_critical ?? 0.1),
+  };
+}
+
+function hotkeyFromEvent(event: KeyboardEvent) {
+  if (["Control", "Shift", "Alt", "Meta"].includes(event.key)) return "";
+  const parts: string[] = [];
+  if (event.ctrlKey) parts.push("Ctrl");
+  if (event.altKey) parts.push("Alt");
+  if (event.shiftKey) parts.push("Shift");
+  if (event.metaKey) parts.push("Super");
+  const code = event.code;
+  let key = "";
+  if (/^Key[A-Z]$/.test(code)) key = code.slice(3);
+  else if (/^Digit[0-9]$/.test(code)) key = code.slice(5);
+  else if (/^F([1-9]|1[0-2])$/.test(code)) key = code;
+  else if (code === "Space") key = "Space";
+  else if (code.startsWith("Arrow")) key = code;
+  if (!key) return "";
+  if (!parts.length && !/^F([1-9]|1[0-2])$/.test(key)) return "";
+  parts.push(key);
+  return parts.join("+");
+}
+
+function bindFavoriteHotkey() {
+  const button = app.querySelector<HTMLButtonElement>("#favorite-hotkey");
+  const hint = app.querySelector<HTMLElement>("#favorite-hotkey-hint");
+  if (!button) return;
+  let listening = false;
+  const stop = () => {
+    listening = false;
+    button.classList.remove("listening");
+    button.textContent = button.dataset.hotkey ?? "Alt+Q";
+    if (hint) hint.hidden = true;
+    window.removeEventListener("keydown", onKey, true);
+  };
+  const onKey = (event: KeyboardEvent) => {
+    if (!listening) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === "Escape") {
+      stop();
+      return;
+    }
+    const next = hotkeyFromEvent(event);
+    if (!next) return;
+    button.dataset.hotkey = next;
+    stop();
+    scheduleSettingsSave(true);
+  };
+  button.onclick = () => {
+    if (listening) {
+      stop();
+      return;
+    }
+    listening = true;
+    button.classList.add("listening");
+    button.textContent = t("settings.favoriteHotkeyWait");
+    if (hint) hint.hidden = false;
+    window.addEventListener("keydown", onKey, true);
   };
 }
 
