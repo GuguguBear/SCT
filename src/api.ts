@@ -19,6 +19,7 @@ export const api = {
   unlockOverlay: () => invoke<SettingsView>("unlock_overlay"),
   lockOverlay: () => invoke<SettingsView>("lock_overlay"),
   hideFavoritesMenu: () => invoke<void>("hide_favorites_menu"),
+  previewHud: (kind: string) => invoke<void>("preview_hud", { kind }),
   startHudLayout: () => invoke<void>("start_hud_layout"),
   resetHudLayout: () => invoke<void>("reset_hud_layout"),
   finishHudLayout: () => invoke<void>("finish_hud_layout"),
@@ -56,4 +57,16 @@ export function onThreshold(handler: (alerts: ThresholdAlert[]) => void): Promis
 
 export function onDiet(handler: (alerts: DietAlert[]) => void): Promise<UnlistenFn> {
   return listen<DietAlert[]>("diet-state", (event) => handler(event.payload));
+}
+
+export function onSettingsChanged(handler: (settings: SettingsView) => void): Promise<UnlistenFn> {
+  return listen<SettingsView>("settings-changed", (event) => handler(event.payload));
+}
+
+export function onFavoritesRefresh(handler: () => void): Promise<UnlistenFn> {
+  return listen("favorites-refresh", () => handler());
+}
+
+export function onHudPreview(handler: (kind: string) => void): Promise<UnlistenFn> {
+  return listen<string>("hud-preview", (event) => handler(event.payload));
 }

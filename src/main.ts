@@ -31,7 +31,7 @@ import { CALLOUTS, DEFAULT_CALLOUT_ITEMS, calloutLine, type CalloutGroup } from 
 import { actionHint } from "./action-hints";
 
 type Page = "dash" | "actions" | "ai" | "tablet" | "settings";
-type SettingsTab = "link" | "overlay" | "alerts" | "callouts" | "voice" | "ai" | "update" | "about";
+type SettingsTab = "link" | "overlay" | "callouts" | "voice" | "ai" | "update" | "about";
 
 const OVERLAY_FIELD_GROUPS = [
   { id: "flight", fields: ["speed", "alt", "radar_alt", "heading"] },
@@ -209,7 +209,7 @@ function bannerHtml() {
   const noticeLine = noticeText();
   if (noticeLine) parts.push(`<div class="banner">${noticeLine}</div>`);
   const thresholdLine = thresholdNoticeText();
-  if (thresholdLine && snapshot?.status === "connected") parts.push(`<div class="banner">${thresholdLine}</div>`);
+  if (thresholdLine && (snapshot?.status === "connected" || snapshot?.demo || page === "settings")) parts.push(`<div class="banner">${thresholdLine}</div>`);
   const dietText = dietBannerText();
   if (dietText && snapshot?.status === "connected") {
     parts.push(`<div class="banner ${dietLevel()}">${dietText}</div>`);
@@ -746,18 +746,62 @@ function tabletUrlList(urls: string[]) {
     .join("");
 }
 
-const SETTINGS_TABS: SettingsTab[] = ["link", "overlay", "alerts", "callouts", "voice", "ai", "update", "about"];
+const SETTINGS_TABS: SettingsTab[] = ["link", "overlay", "callouts", "voice", "ai", "update", "about"];
 
-function setCard(title: string, lead: string, body: string) {
-  return `<section class="panel set-card">
+function setCard(title: string, lead: string, body: string, extra: { id?: string; badge?: string } = {}) {
+  return `<section class="panel set-card"${extra.id ? ` id="${extra.id}"` : ""}>
     <div class="panel-h set-card-h">
       <div>
         <h2>${title}</h2>
         ${lead ? `<p>${lead}</p>` : ""}
       </div>
+      ${extra.badge ? `<span class="set-badge">${extra.badge}</span>` : ""}
     </div>
     <div class="panel-b">${body}</div>
   </section>`;
+}
+
+function hudStyleBadge(count: number) {
+  return count > 0 ? t("settings.hud.stylesN", { n: count }) : t("settings.hud.oneLookShort");
+}
+
+function previewBtn(kind: string) {
+  return `<div class="toolbar"><button class="btn" type="button" data-hud-preview="${kind}">${t("settings.hud.preview")}</button></div>`;
+}
+
+function previewKindForChoice(id: string) {
+  if (id === "overlay-style") return "overlay";
+  if (id === "favorite-style") return "favorites";
+  if (id === "arrival-style") return "arrival";
+  if (id === "threat-style") return "threat";
+  if (id === "board-style") return "board";
+  return "";
+}
+
+async function runHudPreview(kind: string) {
+  window.clearTimeout(settingsSaveTimer);
+  await saveSettingsQuiet().catch(() => undefined);
+  await api.previewHud(kind);
+  setNoticeKey("settings.hud.previewing");
+  render();
+}
+
+function hudIndex() {
+  const items: { id: string; title: string; styles: number }[] = [
+    { id: "hud-flight", title: t("settings.sec.flight"), styles: 4 },
+    { id: "hud-favorites", title: t("settings.sec.favorites"), styles: 3 },
+    { id: "hud-arrival", title: t("settings.sec.arrival"), styles: 4 },
+    { id: "hud-threat", title: t("settings.sec.threat"), styles: 2 },
+    { id: "hud-board", title: t("settings.sec.board"), styles: 4 },
+    { id: "hud-door", title: t("settings.sec.door"), styles: 0 },
+    { id: "hud-threshold", title: t("settings.sec.threshold"), styles: 0 },
+    { id: "hud-diet", title: t("settings.sec.diet"), styles: 0 },
+  ];
+  return `<div class="hud-index">${items.map((item) => `
+    <button type="button" class="hud-index-btn" data-hud-jump="${item.id}">
+      <b>${item.title}</b>
+      <small>${hudStyleBadge(item.styles)}</small>
+    </button>`).join("")}</div>`;
 }
 
 function toggleField(id: string, checked: boolean, title: string, hint = "") {
@@ -807,6 +851,7 @@ function settingsPage() {
           <h2>${t(`settings.tab.${settingsTab}`)}</h2>
           <p>${t(`settings.tabLead.${settingsTab}`)}</p>
         </header>
+        <div data-live="banners">${bannerHtml()}</div>
         ${settingsPane()}
       </div>
     </div>
@@ -872,161 +917,182 @@ function settingsPane() {
   if (settingsTab === "overlay") {
     const overlayStyle = s?.overlay_style ?? "panel";
     const favoriteStyle = s?.favorites_menu_style ?? "wheel";
-    return `<div class="settings-pane overlay-layout">
-      <div class="set-stack">
-        ${setCard(
-          t("settings.sec.hud"),
-          t("settings.sec.hudLead"),
-          `<div class="form">
-            ${toggleField("overlay-enabled", Boolean(s?.overlay_enabled), t("settings.overlay"))}
-            ${toggleField("overlay-locked", s?.overlay_locked !== false, t("settings.overlayLock"), t("settings.overlayHelp"))}
-            <div class="set-label">${t("settings.overlayStyle")}</div>
-            ${choiceField("overlay-style", overlayStyle, [
-              { value: "panel", label: t("settings.overlayStyle.panel"), hint: t("settings.overlayStyle.panelHint") },
-              { value: "compact", label: t("settings.overlayStyle.compact"), hint: t("settings.overlayStyle.compactHint") },
-              { value: "holo", label: t("settings.overlayStyle.holo"), hint: t("settings.overlayStyle.holoHint") },
-              { value: "strip", label: t("settings.overlayStyle.strip"), hint: t("settings.overlayStyle.stripHint") },
-            ], "cols-4")}
-            ${pctSlider("hud-opacity", t("settings.hudOpacity"), 0.25, 1, 0.05, s?.hud_opacity ?? 1)}
-            ${toggleField("hud-snap", Boolean(s?.hud_snap_enabled), t("settings.hudSnap"), t("settings.hudSnapHelp"))}
-            <div class="set-deps ${s?.hud_snap_enabled ? "" : "is-off"}" data-deps="hud-snap">
-              <div class="set-label">${t("settings.hudSnapMode")}</div>
-              ${choiceField("hud-snap-mode", s?.hud_snap_mode ?? "both", [
-                { value: "edge", label: t("settings.hudSnapMode.edge"), hint: t("settings.hudSnapMode.edgeHint") },
-                { value: "mutual", label: t("settings.hudSnapMode.mutual"), hint: t("settings.hudSnapMode.mutualHint") },
-                { value: "both", label: t("settings.hudSnapMode.both"), hint: t("settings.hudSnapMode.bothHint") },
-              ], "cols-3")}
-            </div>
-            <div class="set-label">${t("settings.sec.place")}</div>
-            <div class="set-geo">
-              <label>${t("settings.overlayX")}<input id="overlay-x" type="number" value="${s?.overlay_x ?? 24}" /></label>
-              <label>${t("settings.overlayY")}<input id="overlay-y" type="number" value="${s?.overlay_y ?? 24}" /></label>
-              <label>${t("settings.overlayW")}<input id="overlay-width" type="number" min="280" max="900" value="${s?.overlay_width ?? 460}" /></label>
-              <label>${t("settings.overlayH")}<input id="overlay-height" type="number" min="160" max="640" value="${s?.overlay_height ?? 280}" /></label>
-            </div>
-            <div class="toolbar">
-              <button class="btn" id="overlay-unlock">${t("settings.unlock")}</button>
-              <button class="btn primary" id="overlay-lock">${t("settings.lock")}</button>
-              <button class="btn" id="hud-layout-start">${t("settings.hudLayout")}</button>
-              <button class="btn" id="hud-layout-reset">${t("settings.hudLayoutReset")}</button>
-              <button class="btn primary" id="hud-layout-done">${t("settings.hudLayoutDone")}</button>
-            </div>
-            <p class="muted">${t("settings.hudLayoutHelp")}</p>
-          </div>`,
-        )}
-        ${setCard(
-          t("settings.sec.favorites"),
-          t("settings.sec.favoritesLead"),
-          `<div class="form">
-            <label>${t("settings.favoriteHotkey")}<button class="btn hotkey-btn" type="button" id="favorite-hotkey" data-hotkey="${escapeHtml(s?.favorites_hotkey ?? "Alt+Q")}">${escapeHtml(s?.favorites_hotkey ?? "Alt+Q")}</button></label>
-            <p class="muted" id="favorite-hotkey-hint" hidden>${t("settings.favoriteHotkeyWait")}</p>
-            <div class="set-label">${t("settings.favoriteStyle")}</div>
-            ${choiceField("favorite-style", favoriteStyle, [
-              { value: "wheel", label: t("settings.favoriteStyle.wheel"), hint: t("settings.favoriteStyle.wheelHint") },
-              { value: "dial", label: t("settings.favoriteStyle.dial"), hint: t("settings.favoriteStyle.dialHint") },
-              { value: "popup", label: t("settings.favoriteStyle.popup"), hint: t("settings.favoriteStyle.popupHint") },
-            ], "cols-3")}
-            <p class="muted">${t("settings.favoriteHelp")}</p>
-            ${(s?.favorites_hotkey ?? "").toLowerCase().includes("alt") && (s?.favorites_hotkey ?? "").toLowerCase().includes("shift") ? `<p class="muted">${t("settings.favoriteHotkeyAltShift")}</p>` : ""}
-          </div>`,
-        )}
-      </div>
-      ${setCard(
-        t("settings.sec.fields"),
-        t("settings.sec.fieldsLead"),
-        overlayFieldPicker(s?.overlay_fields ?? DEFAULT_OVERLAY_FIELDS),
-      )}
-    </div>`;
-  }
-  if (settingsTab === "alerts") {
     const arrivalKindsLocked = s?.arrival_alert_enabled === false;
     const thresholdOn = s?.threshold_alert_enabled !== false;
     const dietOn = s?.diet_alert_enabled !== false;
-    return `<div class="settings-pane cols">
-      <div class="set-stack">
-        ${setCard(
-          t("settings.sec.arrival"),
-          t("settings.sec.arrivalLead"),
-          `<div class="form">
-            ${toggleField("arrival-alert", Boolean(s?.arrival_alert_enabled), t("settings.arrival"), t("settings.arrivalKindsHelp"))}
-            <div class="set-deps ${arrivalKindsLocked ? "is-off" : ""}" data-deps="arrival-alert">
-              <div class="set-chip-grid">
-                ${ARRIVAL_KINDS.map((id) => `<label class="overlay-chip"><input type="checkbox" data-arrival-kind="${id}" ${(s?.arrival_kinds ?? ARRIVAL_KINDS).includes(id) ? "checked" : ""} ${arrivalKindsLocked ? "disabled" : ""} /><span>${t(`settings.arrivalKind.${id}`)}</span></label>`).join("")}
-              </div>
-              <div class="set-label">${t("settings.arrivalStyle")}</div>
-              ${choiceField("arrival-style", s?.arrival_alert_style ?? "panel", [
-                { value: "panel", label: t("settings.arrivalStyle.panel"), hint: t("settings.arrivalStyle.panelHint") },
-                { value: "holo", label: t("settings.arrivalStyle.holo"), hint: t("settings.arrivalStyle.holoHint") },
-                { value: "banner", label: t("settings.arrivalStyle.banner"), hint: t("settings.arrivalStyle.bannerHint") },
-                { value: "nav", label: t("settings.arrivalStyle.nav"), hint: t("settings.arrivalStyle.navHint") },
-              ], "cols-4")}
-              ${arrivalSizeSlider("arrival-width", t("settings.arrivalW"), 480, 1400, 20, s?.arrival_panel_width ?? 920)}
-              ${arrivalSizeSlider("arrival-height", t("settings.arrivalH"), 160, 480, 10, s?.arrival_panel_height ?? 280)}
-              <p class="muted">${t("settings.arrivalSizeHelp")}</p>
+    return `<div class="settings-pane hud-catalog">
+      <p class="hud-guide">${t("settings.hud.guide")}</p>
+      ${hudIndex()}
+      ${setCard(
+        t("settings.sec.flight"),
+        t("settings.sec.flightLead"),
+        `<div class="form">
+          ${previewBtn("overlay")}
+          ${toggleField("overlay-enabled", Boolean(s?.overlay_enabled), t("settings.overlay"))}
+          ${toggleField("overlay-locked", s?.overlay_locked !== false, t("settings.overlayLock"), t("settings.overlayHelp"))}
+          <div class="set-label">${t("settings.hud.styles")}</div>
+          ${choiceField("overlay-style", overlayStyle, [
+            { value: "panel", label: t("settings.overlayStyle.panel"), hint: t("settings.overlayStyle.panelHint") },
+            { value: "compact", label: t("settings.overlayStyle.compact"), hint: t("settings.overlayStyle.compactHint") },
+            { value: "holo", label: t("settings.overlayStyle.holo"), hint: t("settings.overlayStyle.holoHint") },
+            { value: "strip", label: t("settings.overlayStyle.strip"), hint: t("settings.overlayStyle.stripHint") },
+          ], "cols-4")}
+          ${pctSlider("hud-opacity", t("settings.hudOpacity"), 0.25, 1, 0.05, s?.hud_opacity ?? 1)}
+          <div class="set-label">${t("settings.sec.place")}</div>
+          <div class="set-geo">
+            <label>${t("settings.overlayX")}<input id="overlay-x" type="number" value="${s?.overlay_x ?? 24}" /></label>
+            <label>${t("settings.overlayY")}<input id="overlay-y" type="number" value="${s?.overlay_y ?? 24}" /></label>
+            <label>${t("settings.overlayW")}<input id="overlay-width" type="number" min="280" max="900" value="${s?.overlay_width ?? 460}" /></label>
+            <label>${t("settings.overlayH")}<input id="overlay-height" type="number" min="160" max="640" value="${s?.overlay_height ?? 280}" /></label>
+          </div>
+          <div class="set-label">${t("settings.sec.fields")}</div>
+          ${overlayFieldPicker(s?.overlay_fields ?? DEFAULT_OVERLAY_FIELDS)}
+        </div>`,
+        { id: "hud-flight", badge: hudStyleBadge(4) },
+      )}
+      ${setCard(
+        t("settings.sec.favorites"),
+        t("settings.sec.favoritesLead"),
+        `<div class="form">
+          ${previewBtn("favorites")}
+          <label>${t("settings.favoriteHotkey")}<button class="btn hotkey-btn" type="button" id="favorite-hotkey" data-hotkey="${escapeHtml(s?.favorites_hotkey ?? "Alt+Q")}">${escapeHtml(s?.favorites_hotkey ?? "Alt+Q")}</button></label>
+          <p class="muted" id="favorite-hotkey-hint" hidden>${t("settings.favoriteHotkeyWait")}</p>
+          <div class="set-label">${t("settings.hud.styles")}</div>
+          ${choiceField("favorite-style", favoriteStyle, [
+            { value: "wheel", label: t("settings.favoriteStyle.wheel"), hint: t("settings.favoriteStyle.wheelHint") },
+            { value: "dial", label: t("settings.favoriteStyle.dial"), hint: t("settings.favoriteStyle.dialHint") },
+            { value: "popup", label: t("settings.favoriteStyle.popup"), hint: t("settings.favoriteStyle.popupHint") },
+          ], "cols-3")}
+          <p class="muted">${t("settings.favoriteHelp")}</p>
+          ${(s?.favorites_hotkey ?? "").toLowerCase().includes("alt") && (s?.favorites_hotkey ?? "").toLowerCase().includes("shift") ? `<p class="muted">${t("settings.favoriteHotkeyAltShift")}</p>` : ""}
+        </div>`,
+        { id: "hud-favorites", badge: hudStyleBadge(3) },
+      )}
+      ${setCard(
+        t("settings.sec.arrival"),
+        t("settings.sec.arrivalLead"),
+        `<div class="form">
+          ${previewBtn("arrival")}
+          ${toggleField("arrival-alert", Boolean(s?.arrival_alert_enabled), t("settings.arrival"), t("settings.arrivalKindsHelp"))}
+          <div class="set-deps ${arrivalKindsLocked ? "is-off" : ""}" data-deps="arrival-alert">
+            <div class="set-chip-grid">
+              ${ARRIVAL_KINDS.map((id) => `<label class="overlay-chip"><input type="checkbox" data-arrival-kind="${id}" ${(s?.arrival_kinds ?? ARRIVAL_KINDS).includes(id) ? "checked" : ""} ${arrivalKindsLocked ? "disabled" : ""} /><span>${t(`settings.arrivalKind.${id}`)}</span></label>`).join("")}
             </div>
-          </div>`,
-        )}
-        ${setCard(
-          t("settings.sec.threat"),
-          t("settings.sec.threatLead"),
-          `<div class="form">
-            ${toggleField("threat-alert", Boolean(s?.threat_alert_enabled), t("settings.threat"))}
-            <div class="set-label">${t("settings.threatStyle")}</div>
-            ${choiceField("threat-style", s?.threat_alert_style ?? "panel", [
-              { value: "panel", label: t("settings.threatStyle.panel"), hint: t("settings.threatStyle.panelHint") },
-              { value: "holo", label: t("settings.threatStyle.holo"), hint: t("settings.threatStyle.holoHint") },
-            ], "cols-2")}
-            <p class="muted">${t("settings.threatHelp")}</p>
-          </div>`,
-        )}
-        ${setCard(
-          t("settings.sec.board"),
-          t("settings.sec.boardLead"),
-          `<div class="form">
-            ${toggleField("board-alert", s?.board_alert_enabled !== false, t("settings.board"))}
-            <div class="set-deps ${s?.board_alert_enabled === false ? "is-off" : ""}" data-deps="board-alert">
-              <div class="set-label">${t("settings.boardStyle")}</div>
-              ${choiceField("board-style", s?.board_alert_style ?? "panel", [
-                { value: "panel", label: t("settings.boardStyle.panel"), hint: t("settings.boardStyle.panelHint") },
-                { value: "holo", label: t("settings.boardStyle.holo"), hint: t("settings.boardStyle.holoHint") },
-                { value: "banner", label: t("settings.boardStyle.banner"), hint: t("settings.boardStyle.bannerHint") },
-                { value: "nav", label: t("settings.boardStyle.nav"), hint: t("settings.boardStyle.navHint") },
-              ], "cols-4")}
-            </div>
-            ${toggleField("door-alert", s?.door_alert_enabled !== false, t("settings.doorAlert"))}
-            <p class="muted">${t("settings.voiceOnVoiceTab")}</p>
-          </div>`,
-        )}
-      </div>
-      <div class="set-stack">
-        ${setCard(
-          t("settings.sec.threshold"),
-          t("settings.sec.thresholdLead"),
-          `<div class="form">
-            ${toggleField("threshold-alert", thresholdOn, t("settings.threshold"))}
-            <div class="set-deps ${thresholdOn ? "" : "is-off"}" data-deps="threshold-alert">
-              ${pctSlider("alert-h2", t("settings.alertH2"), 0.05, 0.8, 0.05, s?.alert_h2 ?? 0.25)}
-              ${pctSlider("alert-qt", t("settings.alertQt"), 0.05, 0.8, 0.05, s?.alert_qt ?? 0.2)}
-              ${pctSlider("alert-shields", t("settings.alertShields"), 0.05, 0.8, 0.05, s?.alert_shields ?? 0.25)}
-              ${pctSlider("alert-hull", t("settings.alertHull"), 0.05, 0.8, 0.05, s?.alert_hull ?? 0.3)}
-              ${pctSlider("alert-oxygen", t("settings.alertOxygen"), 0.05, 0.8, 0.05, s?.alert_oxygen ?? 0.25)}
-            </div>
-          </div>`,
-        )}
-        ${setCard(
-          t("settings.sec.diet"),
-          t("settings.sec.dietLead"),
-          `<div class="form">
-            ${toggleField("diet-alert", dietOn, t("settings.diet"))}
-            <div class="set-deps ${dietOn ? "" : "is-off"}" data-deps="diet-alert">
-              ${pctSlider("diet-notice", t("settings.dietNotice"), 0.2, 0.9, 0.05, s?.diet_notice ?? 0.5)}
-              ${pctSlider("diet-warn", t("settings.dietWarn"), 0.1, 0.7, 0.05, s?.diet_warn ?? 0.25)}
-              ${pctSlider("diet-critical", t("settings.dietCritical"), 0.05, 0.4, 0.05, s?.diet_critical ?? 0.1)}
-              <p class="muted">${t("settings.dietHelp")}</p>
-            </div>
-          </div>`,
-        )}
-      </div>
+            <div class="set-label">${t("settings.hud.styles")}</div>
+            ${choiceField("arrival-style", s?.arrival_alert_style ?? "panel", [
+              { value: "panel", label: t("settings.arrivalStyle.panel"), hint: t("settings.arrivalStyle.panelHint") },
+              { value: "holo", label: t("settings.arrivalStyle.holo"), hint: t("settings.arrivalStyle.holoHint") },
+              { value: "banner", label: t("settings.arrivalStyle.banner"), hint: t("settings.arrivalStyle.bannerHint") },
+              { value: "nav", label: t("settings.arrivalStyle.nav"), hint: t("settings.arrivalStyle.navHint") },
+            ], "cols-4")}
+            ${arrivalSizeSlider("arrival-width", t("settings.arrivalW"), 480, 1400, 20, s?.arrival_panel_width ?? 920)}
+            ${arrivalSizeSlider("arrival-height", t("settings.arrivalH"), 160, 480, 10, s?.arrival_panel_height ?? 280)}
+            <p class="muted">${t("settings.arrivalSizeHelp")}</p>
+          </div>
+        </div>`,
+        { id: "hud-arrival", badge: hudStyleBadge(4) },
+      )}
+      ${setCard(
+        t("settings.sec.threat"),
+        t("settings.sec.threatLead"),
+        `<div class="form">
+          ${previewBtn("threat")}
+          ${toggleField("threat-alert", Boolean(s?.threat_alert_enabled), t("settings.threat"))}
+          <div class="set-label">${t("settings.hud.styles")}</div>
+          ${choiceField("threat-style", s?.threat_alert_style ?? "panel", [
+            { value: "panel", label: t("settings.threatStyle.panel"), hint: t("settings.threatStyle.panelHint") },
+            { value: "holo", label: t("settings.threatStyle.holo"), hint: t("settings.threatStyle.holoHint") },
+          ], "cols-2")}
+          <p class="muted">${t("settings.threatHelp")}</p>
+        </div>`,
+        { id: "hud-threat", badge: hudStyleBadge(2) },
+      )}
+      ${setCard(
+        t("settings.sec.board"),
+        t("settings.sec.boardLead"),
+        `<div class="form">
+          ${previewBtn("board")}
+          ${toggleField("board-alert", s?.board_alert_enabled !== false, t("settings.board"))}
+          <div class="set-deps ${s?.board_alert_enabled === false ? "is-off" : ""}" data-deps="board-alert">
+            <div class="set-label">${t("settings.hud.styles")}</div>
+            ${choiceField("board-style", s?.board_alert_style ?? "panel", [
+              { value: "panel", label: t("settings.boardStyle.panel"), hint: t("settings.boardStyle.panelHint") },
+              { value: "holo", label: t("settings.boardStyle.holo"), hint: t("settings.boardStyle.holoHint") },
+              { value: "banner", label: t("settings.boardStyle.banner"), hint: t("settings.boardStyle.bannerHint") },
+              { value: "nav", label: t("settings.boardStyle.nav"), hint: t("settings.boardStyle.navHint") },
+            ], "cols-4")}
+          </div>
+        </div>`,
+        { id: "hud-board", badge: hudStyleBadge(4) },
+      )}
+      ${setCard(
+        t("settings.sec.door"),
+        t("settings.sec.doorLead"),
+        `<div class="form">
+          ${previewBtn("door")}
+          ${toggleField("door-alert", s?.door_alert_enabled !== false, t("settings.doorAlert"))}
+          <p class="muted set-onelook">${t("settings.hud.oneLook")}</p>
+        </div>`,
+        { id: "hud-door", badge: hudStyleBadge(0) },
+      )}
+      ${setCard(
+        t("settings.sec.threshold"),
+        t("settings.sec.thresholdLead"),
+        `<div class="form">
+          ${previewBtn("threshold")}
+          ${toggleField("threshold-alert", thresholdOn, t("settings.threshold"))}
+          <p class="muted set-onelook">${t("settings.hud.oneLook")}</p>
+          <div class="set-deps ${thresholdOn ? "" : "is-off"}" data-deps="threshold-alert">
+            ${pctSlider("alert-h2", t("settings.alertH2"), 0.05, 0.8, 0.05, s?.alert_h2 ?? 0.25)}
+            ${pctSlider("alert-qt", t("settings.alertQt"), 0.05, 0.8, 0.05, s?.alert_qt ?? 0.2)}
+            ${pctSlider("alert-shields", t("settings.alertShields"), 0.05, 0.8, 0.05, s?.alert_shields ?? 0.25)}
+            ${pctSlider("alert-hull", t("settings.alertHull"), 0.05, 0.8, 0.05, s?.alert_hull ?? 0.3)}
+            ${pctSlider("alert-oxygen", t("settings.alertOxygen"), 0.05, 0.8, 0.05, s?.alert_oxygen ?? 0.25)}
+          </div>
+        </div>`,
+        { id: "hud-threshold", badge: hudStyleBadge(0) },
+      )}
+      ${setCard(
+        t("settings.sec.diet"),
+        t("settings.sec.dietLead"),
+        `<div class="form">
+          ${previewBtn("diet")}
+          ${toggleField("diet-alert", dietOn, t("settings.diet"))}
+          <p class="muted set-onelook">${t("settings.hud.oneLook")}</p>
+          <div class="set-deps ${dietOn ? "" : "is-off"}" data-deps="diet-alert">
+            ${pctSlider("diet-notice", t("settings.dietNotice"), 0.2, 0.9, 0.05, s?.diet_notice ?? 0.5)}
+            ${pctSlider("diet-warn", t("settings.dietWarn"), 0.1, 0.7, 0.05, s?.diet_warn ?? 0.25)}
+            ${pctSlider("diet-critical", t("settings.dietCritical"), 0.05, 0.4, 0.05, s?.diet_critical ?? 0.1)}
+            <p class="muted">${t("settings.dietHelp")}</p>
+          </div>
+        </div>`,
+        { id: "hud-diet", badge: hudStyleBadge(0) },
+      )}
+      ${setCard(
+        t("settings.sec.placeAll"),
+        t("settings.sec.placeAllLead"),
+        `<div class="form">
+          ${toggleField("hud-snap", Boolean(s?.hud_snap_enabled), t("settings.hudSnap"), t("settings.hudSnapHelp"))}
+          <div class="set-deps ${s?.hud_snap_enabled ? "" : "is-off"}" data-deps="hud-snap">
+            <div class="set-label">${t("settings.hudSnapMode")}</div>
+            ${choiceField("hud-snap-mode", s?.hud_snap_mode ?? "both", [
+              { value: "edge", label: t("settings.hudSnapMode.edge"), hint: t("settings.hudSnapMode.edgeHint") },
+              { value: "mutual", label: t("settings.hudSnapMode.mutual"), hint: t("settings.hudSnapMode.mutualHint") },
+              { value: "both", label: t("settings.hudSnapMode.both"), hint: t("settings.hudSnapMode.bothHint") },
+            ], "cols-3")}
+          </div>
+          <div class="toolbar">
+            <button class="btn" id="overlay-unlock">${t("settings.unlock")}</button>
+            <button class="btn primary" id="overlay-lock">${t("settings.lock")}</button>
+            <button class="btn" id="hud-layout-start">${t("settings.hudLayout")}</button>
+            <button class="btn" id="hud-layout-reset">${t("settings.hudLayoutReset")}</button>
+            <button class="btn primary" id="hud-layout-done">${t("settings.hudLayoutDone")}</button>
+          </div>
+          <p class="muted">${t("settings.hudLayoutHelp")}</p>
+          <p class="muted">${t("settings.voiceOnVoiceTab")}</p>
+        </div>`,
+        { id: "hud-place" },
+      )}
     </div>`;
   }
   if (settingsTab === "callouts") {
@@ -1361,6 +1427,16 @@ function bind() {
     btn.onclick = () => {
       settingsTab = (btn.dataset.settingsTab as SettingsTab) || "link";
       render();
+    };
+  });
+  app.querySelectorAll<HTMLButtonElement>("[data-hud-jump]").forEach((btn) => {
+    btn.onclick = () => {
+      document.getElementById(btn.dataset.hudJump ?? "")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+  });
+  app.querySelectorAll<HTMLButtonElement>("[data-hud-preview]").forEach((btn) => {
+    btn.onclick = () => {
+      void runHudPreview(btn.dataset.hudPreview ?? "");
     };
   });
   app.querySelector("#guide-done")?.addEventListener("click", async () => {
@@ -1991,6 +2067,14 @@ function bindSettingsChoices() {
         group.querySelectorAll(".set-choice-btn").forEach((item) => item.classList.toggle("on", item === btn));
         input.dispatchEvent(new Event("change", { bubbles: true }));
       };
+      const previewKind = previewKindForChoice(group.dataset.choice ?? "");
+      if (previewKind) {
+        const previous = btn.onclick;
+        btn.onclick = (event) => {
+          previous?.call(btn, event);
+          void runHudPreview(previewKind);
+        };
+      }
     });
   });
 }
@@ -2404,9 +2488,17 @@ async function boot() {
   });
   await onThreshold((alerts) => {
     const first = alerts[0];
-    if (!first || snapshot?.status !== "connected") return;
+    if (!first) {
+      thresholdAlert = null;
+      if (page === "dash") paintLive();
+      return;
+    }
     thresholdAlert = first;
     if (page === "dash") paintLive();
+    else {
+      setNoticeRaw(thresholdNoticeText());
+      render();
+    }
   });
   await onDiet((alerts) => {
     dietAlerts = alerts;

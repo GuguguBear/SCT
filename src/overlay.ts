@@ -1,7 +1,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { fitWindowTo } from "./fit-window";
 import { bindHudChrome } from "./hud-chrome";
-import { api, onOverlayConfig, onTelemetry } from "./api";
+import { api, onHudPreview, onOverlayConfig, onTelemetry } from "./api";
 import { fieldLabel, getLang, normalizeLang, setLang, statusLabel, t, valueLabel } from "./i18n";
 import { fieldRatio, fieldText, presentShieldFaces, shieldLayout, shieldsQuiet, type Snapshot } from "./types";
 import { blockBrowserContextMenu } from "./context-menu";
@@ -18,6 +18,7 @@ const CHIPS = ["master_mode", "gear", "vtol", "doors_open", "doors_lock", "light
 
 const root = document.querySelector("#overlay")!;
 let locked = true;
+let previewing = false;
 let snapshot: Snapshot | null = null;
 let fields = ["speed", "alt", "heading", "h2_fuel", "qt_fuel", "shields", "hull", "master_mode"];
 let style: "panel" | "compact" | "holo" | "strip" = "panel";
@@ -46,6 +47,7 @@ function faceLabel(id: string) {
 }
 
 function live() {
+  if (previewing) return true;
   if (!snapshot) return false;
   if (snapshot.demo) return true;
   return snapshot.status === "connected" || snapshot.status === "stale" || snapshot.status === "connecting";
@@ -321,6 +323,20 @@ if (preview) {
   });
 }
 if (!preview) {
+  onHudPreview((kind) => {
+    if (kind !== "overlay") return;
+    previewing = true;
+    snapshot = previewSnapshot();
+    void syncLock().then(() => render());
+    window.setTimeout(() => {
+      previewing = false;
+      api.getSnapshot().then((next) => {
+        snapshot = next;
+        paint();
+        render();
+      }).catch(() => undefined);
+    }, 6500);
+  }).catch(() => undefined);
   onOverlayConfig((config) => {
     locked = config.locked;
     render();

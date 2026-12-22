@@ -38,6 +38,7 @@ static OVERLAY_READY: AtomicBool = AtomicBool::new(false);
 static ARRIVAL_SHOW: AtomicU64 = AtomicU64::new(0);
 static BOARD_SHOW: AtomicU64 = AtomicU64::new(0);
 static HUD_SNAP_BUSY: AtomicBool = AtomicBool::new(false);
+static HUD_PREVIEW_GEN: AtomicU64 = AtomicU64::new(0);
 static HUD_MOVE_GEN: SyncMutex<BTreeMap<String, u64>> = SyncMutex::new(BTreeMap::new());
 
 pub struct AppState {
@@ -93,6 +94,7 @@ async fn save_settings(
     apply_overlay(&app).await?;
     sync_favorites_hotkey(&app).await;
     emit_hud_style(&app).await;
+    let _ = app.emit("settings-changed", view.clone());
     if preview_dirty && hud_editing(&app) {
         refresh_hud_layout_preview(&app).await;
     }
@@ -475,13 +477,25 @@ pub(crate) async fn toggle_favorites_menu(app: &AppHandle) -> Result<(), String>
         return Ok(());
     }
     let settings = app.state::<AppState>().settings.lock().await.clone();
+    let monitor = window.current_monitor().ok().flatten();
     let (width, height) = if settings.favorites_menu_style == "popup" {
-        (600.0, 420.0)
+        if let Some(monitor) = monitor.as_ref() {
+            let scale = monitor.scale_factor();
+            let size = monitor.size();
+            let logical_w = size.width as f64 / scale;
+            let logical_h = size.height as f64 / scale;
+            (
+                (logical_w * 0.88).clamp(760.0, 1480.0),
+                (logical_h * 0.80).clamp(520.0, 960.0),
+            )
+        } else {
+            (1080.0, 740.0)
+        }
     } else {
         (560.0, 560.0)
     };
     let _ = window.set_size(Size::Logical(LogicalSize::new(width, height)));
-    if let Ok(Some(monitor)) = window.current_monitor() {
+    if let Some(monitor) = monitor.as_ref() {
         let scale = monitor.scale_factor();
         let size = monitor.size();
         let x = (size.width as f64 / scale - width) / 2.0;
@@ -491,6 +505,7 @@ pub(crate) async fn toggle_favorites_menu(app: &AppHandle) -> Result<(), String>
     window.set_ignore_cursor_events(false).map_err(|e| e.to_string())?;
     window.show().map_err(|e| e.to_string())?;
     let _ = window.set_focus();
+    let _ = window.emit("favorites-refresh", ());
     Ok(())
 }
 
@@ -521,6 +536,223 @@ async fn sync_favorites_hotkey(app: &AppHandle) {
 #[tauri::command]
 async fn hide_favorites_menu(app: AppHandle) -> Result<(), String> {
     hide_favorites_menu_window(&app).await;
+    Ok(())
+}
+
+async fn show_favorites_preview(app: &AppHandle) -> Result<(), String> {
+    create_wheel(app)?;
+    let Some(window) = app.get_webview_window("wheel") else {
+        return Err("err.window".into());
+    };
+    let settings = app.state::<AppState>().settings.lock().await.clone();
+    let monitor = window.current_monitor().ok().flatten();
+    let (width, height) = if settings.favorites_menu_style == "popup" {
+        if let Some(monitor) = monitor.as_ref() {
+            let scale = monitor.scale_factor();
+            let size = monitor.size();
+            let logical_w = size.width as f64 / scale;
+            let logical_h = size.height as f64 / scale;
+            (
+                (logical_w * 0.88).clamp(760.0, 1480.0),
+                (logical_h * 0.80).clamp(520.0, 960.0),
+            )
+        } else {
+            (1080.0, 740.0)
+        }
+    } else {
+        (560.0, 560.0)
+    };
+    let _ = window.set_size(Size::Logical(LogicalSize::new(width, height)));
+    if let Some(monitor) = monitor.as_ref() {
+        let scale = monitor.scale_factor();
+        let size = monitor.size();
+        let x = (size.width as f64 / scale - width) / 2.0;
+        let y = (size.height as f64 / scale - height) / 2.0;
+        let _ = window.set_position(tauri::Position::Logical(LogicalPosition::new(x.max(12.0), y.max(12.0))));
+    }
+    window.set_ignore_cursor_events(false).map_err(|e| e.to_string())?;
+    window.show().map_err(|e| e.to_string())?;
+    let _ = window.emit("favorites-refresh", ());
+    Ok(())
+}
+
+#[tauri::command]
+async fn preview_hud(app: AppHandle, kind: String) -> Result<(), String> {
+    let gen = HUD_PREVIEW_GEN.fetch_add(1, Ordering::SeqCst) + 1;
+    match kind.as_str() {
+        "overlay" => {
+            if app.get_webview_window("overlay").is_none() {
+                create_overlay(&app)?;
+            }
+            apply_overlay(&app).await?;
+            let Some(window) = app.get_webview_window("overlay") else {
+                return Err("err.window".into());
+            };
+            window.show().map_err(|e| e.to_string())?;
+            let _ = app.emit("hud-preview", "overlay");
+            let hide_app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_millis(6500)).await;
+                if HUD_PREVIEW_GEN.load(Ordering::SeqCst) != gen || hud_editing(&hide_app) {
+                    return;
+                }
+                let enabled = hide_app.state::<AppState>().settings.lock().await.overlay_enabled;
+                if !enabled {
+                    if let Some(window) = hide_app.get_webview_window("overlay") {
+                        let _ = window.hide();
+                    }
+                }
+            });
+        }
+        "favorites" => {
+            show_favorites_preview(&app).await?;
+            let hide_app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_millis(8000)).await;
+                if HUD_PREVIEW_GEN.load(Ordering::SeqCst) != gen {
+                    return;
+                }
+                hide_favorites_menu_window(&hide_app).await;
+            });
+        }
+        "arrival" => {
+            show_arrival(
+                &app,
+                ArrivalAlert {
+                    kind: "station".into(),
+                    kind_zh: "空间站".into(),
+                    kind_en: "STATION".into(),
+                    name_zh: "奥丽莎港".into(),
+                    name_en: "Port Olisar".into(),
+                    location_id: "preview".into(),
+                    path: "Stanton".into(),
+                    voice: String::new(),
+                    voice_zh: String::new(),
+                    voice_en: String::new(),
+                },
+                false,
+            )
+            .await?;
+        }
+        "board" => {
+            show_board(
+                &app,
+                crate::board::BoardAlert {
+                    ship: "RSI Aurora Mk I MR".into(),
+                    role: "Pilot".into(),
+                    mode: "Flight".into(),
+                    path: "Stanton".into(),
+                    voice_zh: String::new(),
+                    voice_en: String::new(),
+                },
+            )
+            .await?;
+        }
+        "door" => {
+            show_door(
+                &app,
+                vec![DoorAlert {
+                    kind: "open".into(),
+                    state: "opened".into(),
+                    title_zh: "舱门".into(),
+                    title_en: "DOORS".into(),
+                    detail_zh: "舱门已打开".into(),
+                    detail_en: "Doors opened".into(),
+                }],
+            )
+            .await?;
+        }
+        "threat" => {
+            if app.get_webview_window("threat").is_none() {
+                create_threat(&app)?;
+            }
+            let Some(window) = app.get_webview_window("threat") else {
+                return Err("err.window".into());
+            };
+            place_window(&window, 780.0, 420.0, true)?;
+            let _ = apply_saved_hud_pos(&app, &window).await;
+            window.set_ignore_cursor_events(false).map_err(|e| e.to_string())?;
+            window.show().map_err(|e| e.to_string())?;
+            let _ = app.emit(
+                "threat-state",
+                vec![ThreatAlert {
+                    id: "ann_radr".into(),
+                    level: "major".into(),
+                    title_zh: "被锁定".into(),
+                    title_en: "LOCKED ON".into(),
+                    detail: "本舰已被火控锁定".into(),
+                    voice_zh: String::new(),
+                    voice_en: String::new(),
+                }],
+            );
+            let hide_app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_millis(6500)).await;
+                if HUD_PREVIEW_GEN.load(Ordering::SeqCst) != gen || hud_editing(&hide_app) {
+                    return;
+                }
+                let snapshot = hide_app.state::<AppState>().snapshot.lock().await.clone();
+                let enabled = hide_app.state::<AppState>().settings.lock().await.threat_alert_enabled;
+                let visible = enabled && !watch::active_threats(&snapshot).is_empty();
+                let _ = apply_threat_window(&hide_app, visible).await;
+            });
+        }
+        "diet" => {
+            if app.get_webview_window("diet").is_none() {
+                create_diet(&app)?;
+            }
+            let Some(window) = app.get_webview_window("diet") else {
+                return Err("err.window".into());
+            };
+            place_window_left(&window, 420.0, 220.0)?;
+            let _ = apply_saved_hud_pos(&app, &window).await;
+            window.set_ignore_cursor_events(false).map_err(|e| e.to_string())?;
+            window.show().map_err(|e| e.to_string())?;
+            let _ = app.emit(
+                "diet-state",
+                vec![crate::diet::DietAlert {
+                    id: "thirst".into(),
+                    level: "warn".into(),
+                    ratio: 0.22,
+                    zh: "口渴警告，当前 22%".into(),
+                    en: "Thirst warning, now 22%".into(),
+                    voice_zh: String::new(),
+                    voice_en: String::new(),
+                }],
+            );
+            let hide_app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_millis(6500)).await;
+                if HUD_PREVIEW_GEN.load(Ordering::SeqCst) != gen || hud_editing(&hide_app) {
+                    return;
+                }
+                let settings = hide_app.state::<AppState>().settings.lock().await.clone();
+                let snapshot = hide_app.state::<AppState>().snapshot.lock().await.clone();
+                let (alerts, _) = hide_app.state::<AppState>().diets.lock().observe(&snapshot, &settings);
+                let _ = apply_diet_window(&hide_app, !alerts.is_empty()).await;
+                let _ = hide_app.emit("diet-state", alerts);
+            });
+        }
+        "threshold" => {
+            let _ = app.emit(
+                "threshold",
+                vec![crate::threshold::ThresholdAlert {
+                    id: "h2_fuel".into(),
+                    zh: "氢燃料偏低，当前 18%".into(),
+                    en: "Hydrogen fuel is low, now 18%".into(),
+                }],
+            );
+            let hide_app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_millis(6500)).await;
+                if HUD_PREVIEW_GEN.load(Ordering::SeqCst) != gen {
+                    return;
+                }
+                let _ = hide_app.emit("threshold", Vec::<crate::threshold::ThresholdAlert>::new());
+            });
+        }
+        _ => return Err("err.window".into()),
+    }
     Ok(())
 }
 
@@ -1714,6 +1946,7 @@ pub fn run() {
             unlock_overlay,
             lock_overlay,
             hide_favorites_menu,
+            preview_hud,
             start_hud_layout,
             reset_hud_layout,
             finish_hud_layout,

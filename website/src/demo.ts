@@ -123,9 +123,9 @@ const COPY: Record<Lang, DemoCopy> = {
     language: "语言",
     themes: { bridge: "桥舱", day: "日间", night: "夜航", industrial: "工业", dos: "DOS", lime: "酸橙" },
     nav: { dash: "仪表", actions: "舰船动作", comms: "通讯助手", tablet: "平板", settings: "系统设置" },
-    tabs: { link: "连接", overlay: "覆盖层", alerts: "提醒", callouts: "播报", voice: "语音", ai: "AI", update: "更新", about: "关于" },
-    tabLead: { link: "游戏遥测地址、口令和断线重连", overlay: "HUD 位置、款式、收藏夹菜单和要显示的读数", alerts: "抵达、威胁、登船、舱门，以及燃料和饮食提醒线", callouts: "选择要听的播报。弹窗仍在提醒页设置", voice: "声线、语速、音量和舰载音效", ai: "本地或云端模型，以及是否朗读回复", update: "检查并安装新版本", about: "软件说明和相关站点" },
-    overlayStyle: "HUD 覆盖层款式", arrivalStyle: "到地显示效果", boardStyle: "登船显示效果",
+    tabs: { link: "连接", overlay: "HUD", alerts: "提醒", callouts: "播报", voice: "语音", ai: "AI", update: "更新", about: "关于" },
+    tabLead: { link: "游戏遥测地址、口令和断线重连", overlay: "游戏画面上的每一块界面，各自开关；有款式的才能换样子", alerts: "抵达、威胁、登船、舱门，以及燃料和饮食提醒线", callouts: "选择要听的播报。弹窗仍在 HUD 页设置", voice: "声线、语速、音量和舰载音效", ai: "本地或云端模型，以及是否朗读回复", update: "检查并安装新版本", about: "软件说明和相关站点" },
+    overlayStyle: "飞行仪表的款式", arrivalStyle: "抵达提醒的款式", boardStyle: "登船提醒的款式",
     overlayStyles: ["面板", "紧凑", "全息", "飞行横条"], alertStyles: ["中央面板", "全息字", "上沿横幅", "左侧读出"],
     pilot: "飞行员", ship: "舰船", loc: "位置", connected: "已连接", demo: "演示",
     footer: "非官方辅助程序 · 本地遥测", maker: "制作：GuguguBear",
@@ -162,9 +162,9 @@ const COPY: Record<Lang, DemoCopy> = {
     language: "語言",
     themes: { bridge: "橋艙", day: "日間", night: "夜航", industrial: "工業", dos: "DOS", lime: "酸橙" },
     nav: { dash: "儀表", actions: "艦船動作", comms: "通訊助手", tablet: "平板", settings: "系統設定" },
-    tabs: { link: "連線", overlay: "覆蓋層", alerts: "提醒", callouts: "播報", voice: "語音", ai: "AI", update: "更新", about: "關於" },
-    tabLead: { link: "遊戲遙測位址、口令和斷線重連", overlay: "HUD 位置、款式、最愛選單和要顯示的讀數", alerts: "抵達、威脅、登機、艙門，以及燃料和飲食提醒線", callouts: "選擇要聽的播報。彈窗仍在提醒頁設定", voice: "聲線、語速、音量和艦載音效", ai: "本機或雲端模型，以及是否朗讀回覆", update: "檢查並安裝新版本", about: "軟體說明和相關站點" },
-    overlayStyle: "HUD 覆蓋層款式", arrivalStyle: "抵達顯示效果", boardStyle: "登機顯示效果",
+    tabs: { link: "連線", overlay: "HUD", alerts: "提醒", callouts: "播報", voice: "語音", ai: "AI", update: "更新", about: "關於" },
+    tabLead: { link: "遊戲遙測位址、口令和斷線重連", overlay: "遊戲畫面上的每一塊介面，各自開關；有款式的才能換樣子", alerts: "抵達、威脅、登機、艙門，以及燃料和飲食提醒線", callouts: "選擇要聽的播報。彈窗仍在 HUD 頁設定", voice: "聲線、語速、音量和艦載音效", ai: "本機或雲端模型，以及是否朗讀回覆", update: "檢查並安裝新版本", about: "軟體說明和相關站點" },
+    overlayStyle: "飛行儀表的款式", arrivalStyle: "抵達提醒的款式", boardStyle: "登機提醒的款式",
     overlayStyles: ["面板", "緊湊", "全息", "飛行橫條"], alertStyles: ["中央面板", "全息字", "上緣橫幅", "左側讀出"],
     pilot: "飛行員", ship: "艦船", loc: "位置", connected: "已連線", demo: "示範",
     footer: "非官方輔助程式 · 本機遙測", maker: "製作：GuguguBear",
@@ -201,9 +201,9 @@ const COPY: Record<Lang, DemoCopy> = {
     language: "Language",
     themes: { bridge: "Bridge", day: "Daylight", night: "Night flight", industrial: "Industrial", dos: "DOS", lime: "Lime" },
     nav: { dash: "Dashboard", actions: "Ship actions", comms: "Comms", tablet: "Tablet", settings: "Settings" },
-    tabs: { link: "Connection", overlay: "Overlay", alerts: "Alerts", callouts: "Callouts", voice: "Voice", ai: "AI", update: "Update", about: "About" },
-    tabLead: { link: "Game telemetry address, passphrase, and reconnect", overlay: "HUD place, style, favorites menu, and shown readings", alerts: "Arrival, threat, boarding, doors, and warning lines", callouts: "Choose which lines to hear. Popups stay on Alerts", voice: "Voices, speed, volume, and ship-AI effects", ai: "Local or cloud model, and spoken replies", update: "Check for a new version and install it", about: "What SCT is, and related sites" },
-    overlayStyle: "HUD overlay style", arrivalStyle: "Arrival display", boardStyle: "Boarding display",
+    tabs: { link: "Connection", overlay: "HUD", alerts: "Alerts", callouts: "Callouts", voice: "Voice", ai: "AI", update: "Update", about: "About" },
+    tabLead: { link: "Game telemetry address, passphrase, and reconnect", overlay: "Each on-screen HUD, its switch, and its styles if it has any", alerts: "Arrival, threat, boarding, doors, and warning lines", callouts: "Choose which lines to hear. Popups stay on the HUD page", voice: "Voices, speed, volume, and ship-AI effects", ai: "Local or cloud model, and spoken replies", update: "Check for a new version and install it", about: "What SCT is, and related sites" },
+    overlayStyle: "Styles for the flight HUD", arrivalStyle: "Styles for the arrival alert", boardStyle: "Styles for the boarding alert",
     overlayStyles: ["Panel", "Compact", "Holo", "Flight strip"], alertStyles: ["Center panel", "Holo text", "Top banner", "Left readout"],
     pilot: "PILOT", ship: "SHIP", loc: "LOC", connected: "CONNECTED", demo: "DEMO",
     footer: "UNOFFICIAL TOOL · LOCAL TELEMETRY", maker: "Made by GuguguBear",
@@ -240,9 +240,9 @@ const COPY: Record<Lang, DemoCopy> = {
     language: "Sprache",
     themes: { bridge: "Brücke", day: "Tag", night: "Nachtflug", industrial: "Industrie", dos: "DOS", lime: "Limette" },
     nav: { dash: "Übersicht", actions: "Schiffsaktionen", comms: "Kommunikation", tablet: "Tablet", settings: "Einstellungen" },
-    tabs: { link: "Verbindung", overlay: "Overlay", alerts: "Warnungen", callouts: "Ansagen", voice: "Stimme", ai: "KI", update: "Update", about: "Über uns" },
-    tabLead: { link: "Adresse der Spieltelemetrie, Passphrase und Neuverbindung", overlay: "HUD-Lage, Stil, Favoritenmenü und angezeigte Werte", alerts: "Ankunft, Bedrohung, Einstieg, Türen und Warnschwellen", callouts: "Welche Zeilen vorgelesen werden. Hinweise bleiben unter Warnungen", voice: "Stimmen, Tempo, Lautstärke und Schiffs-KI-Effekte", ai: "Lokales oder Cloud-Modell und vorgelesene Antworten", update: "Neue Version prüfen und installieren", about: "Was SCT ist, und verwandte Seiten" },
-    overlayStyle: "HUD-Overlay-Stil", arrivalStyle: "Ankunftsanzeige", boardStyle: "Einstiegsanzeige",
+    tabs: { link: "Verbindung", overlay: "HUD", alerts: "Warnungen", callouts: "Ansagen", voice: "Stimme", ai: "KI", update: "Update", about: "Über uns" },
+    tabLead: { link: "Adresse der Spieltelemetrie, Passphrase und Neuverbindung", overlay: "Jedes HUD auf dem Spielbild, sein Schalter und seine Stile, falls vorhanden", alerts: "Ankunft, Bedrohung, Einstieg, Türen und Warnschwellen", callouts: "Welche Zeilen vorgelesen werden. Hinweise bleiben auf der HUD-Seite", voice: "Stimmen, Tempo, Lautstärke und Schiffs-KI-Effekte", ai: "Lokales oder Cloud-Modell und vorgelesene Antworten", update: "Neue Version prüfen und installieren", about: "Was SCT ist, und verwandte Seiten" },
+    overlayStyle: "Stile für das Flug-HUD", arrivalStyle: "Stile für den Ankunftshinweis", boardStyle: "Stile für den Einstiegshinweis",
     overlayStyles: ["Tafel", "Kompakt", "Holo", "Flugleiste"], alertStyles: ["Mittelfeld", "Holo-Schrift", "Oberes Banner", "Linke Anzeige"],
     pilot: "PILOT", ship: "SCHIFF", loc: "ORT", connected: "VERBUNDEN", demo: "DEMO",
     footer: "INOFFIZIELLES BEGLEITPROGRAMM · LOKALE TELEMETRIE", maker: "Von GuguguBear",
@@ -279,9 +279,9 @@ const COPY: Record<Lang, DemoCopy> = {
     language: "언어",
     themes: { bridge: "함교", day: "주간", night: "야간 비행", industrial: "산업", dos: "DOS", lime: "라임" },
     nav: { dash: "계기판", actions: "함선 동작", comms: "통신 보조", tablet: "태블릿", settings: "설정" },
-    tabs: { link: "연결", overlay: "오버레이", alerts: "경고", callouts: "안내", voice: "음성", ai: "AI", update: "업데이트", about: "소개" },
-    tabLead: { link: "게임 텔레메트리 주소, 암호, 다시 연결", overlay: "HUD 위치, 스타일, 즐겨찾기 메뉴, 표시할 수치", alerts: "도착, 위협, 탑승, 출입문, 경고 기준", callouts: "들을 안내를 고릅니다. 팝업은 경고 화면에 있습니다", voice: "목소리, 속도, 음량, 함선 AI 효과", ai: "로컬 또는 클라우드 모델, 답변 읽기", update: "새 버전을 확인하고 설치", about: "SCT 소개와 관련 사이트" },
-    overlayStyle: "HUD 오버레이 스타일", arrivalStyle: "도착 표시 방식", boardStyle: "탑승 표시 방식",
+    tabs: { link: "연결", overlay: "HUD", alerts: "경고", callouts: "안내", voice: "음성", ai: "AI", update: "업데이트", about: "소개" },
+    tabLead: { link: "게임 텔레메트리 주소, 암호, 다시 연결", overlay: "게임 화면의 HUD마다 따로 켜고, 스타일이 있는 것만 바꿉니다", alerts: "도착, 위협, 탑승, 출입문, 경고 기준", callouts: "들을 안내를 고릅니다. 팝업은 HUD 화면에 있습니다", voice: "목소리, 속도, 음량, 함선 AI 효과", ai: "로컬 또는 클라우드 모델, 답변 읽기", update: "새 버전을 확인하고 설치", about: "SCT 소개와 관련 사이트" },
+    overlayStyle: "비행 HUD의 스타일", arrivalStyle: "도착 알림의 스타일", boardStyle: "탑승 알림의 스타일",
     overlayStyles: ["패널", "컴팩트", "홀로", "비행 가로줄"], alertStyles: ["중앙 패널", "홀로 글자", "위쪽 배너", "왼쪽 표시"],
     pilot: "조종사", ship: "함선", loc: "위치", connected: "연결됨", demo: "데모",
     footer: "비공식 동반 프로그램 · 로컬 텔레메트리", maker: "제작: GuguguBear",
@@ -318,9 +318,9 @@ const COPY: Record<Lang, DemoCopy> = {
     language: "言語",
     themes: { bridge: "艦橋", day: "昼間", night: "夜間飛行", industrial: "工業", dos: "DOS", lime: "ライム" },
     nav: { dash: "計器", actions: "艦船操作", comms: "通信", tablet: "タブレット", settings: "設定" },
-    tabs: { link: "接続", overlay: "オーバーレイ", alerts: "警告", callouts: "読み上げ", voice: "音声", ai: "AI", update: "更新", about: "について" },
-    tabLead: { link: "ゲームのテレメトリのアドレス、パスフレーズ、再接続", overlay: "HUDの位置、見た目、お気に入り、表示する数値", alerts: "到着、脅威、搭乗、ドア、警告ライン", callouts: "聞く読み上げを選びます。通知は警告ページのままです", voice: "声、速さ、音量、艦載AIの効果", ai: "ローカルまたはクラウドのモデルと、返答の読み上げ", update: "新しい版を確認して入れる", about: "SCTの説明と関連サイト" },
-    overlayStyle: "HUDオーバーレイのスタイル", arrivalStyle: "到着の表示", boardStyle: "搭乗の表示",
+    tabs: { link: "接続", overlay: "HUD", alerts: "警告", callouts: "読み上げ", voice: "音声", ai: "AI", update: "更新", about: "について" },
+    tabLead: { link: "ゲームのテレメトリのアドレス、パスフレーズ、再接続", overlay: "ゲーム画面の HUD ごとに切り替え、見た目があるものだけ変更します", alerts: "到着、脅威、搭乗、ドア、警告ライン", callouts: "聞く読み上げを選びます。通知は HUD ページのままです", voice: "声、速さ、音量、艦載AIの効果", ai: "ローカルまたはクラウドのモデルと、返答の読み上げ", update: "新しい版を確認して入れる", about: "SCTの説明と関連サイト" },
+    overlayStyle: "飛行 HUD のスタイル", arrivalStyle: "到着アラートのスタイル", boardStyle: "搭乗アラートのスタイル",
     overlayStyles: ["パネル", "コンパクト", "ホロ", "飛行バー"], alertStyles: ["中央パネル", "ホロ文字", "上のバナー", "左の表示"],
     pilot: "パイロット", ship: "艦船", loc: "位置", connected: "接続済み", demo: "デモ",
     footer: "非公式ツール · ローカルテレメトリ", maker: "制作：GuguguBear",
@@ -357,9 +357,9 @@ const COPY: Record<Lang, DemoCopy> = {
     language: "Язык",
     themes: { bridge: "Мостик", day: "День", night: "Ночной полёт", industrial: "Индустрия", dos: "DOS", lime: "Лайм" },
     nav: { dash: "Панель", actions: "Действия", comms: "Связь", tablet: "Планшет", settings: "Настройки" },
-    tabs: { link: "Связь", overlay: "Оверлей", alerts: "Предупреждения", callouts: "Объявления", voice: "Голос", ai: "ИИ", update: "Обновление", about: "О программе" },
-    tabLead: { link: "Адрес телеметрии игры, пароль и повторное подключение", overlay: "Место HUD, вид, меню избранного и показанные значения", alerts: "Прибытие, угроза, посадка, двери и пороги предупреждений", callouts: "Какие фразы слушать. Окна остаются на странице предупреждений", voice: "Голоса, скорость, громкость и эффекты корабельного ИИ", ai: "Локальная или облачная модель и чтение ответов", update: "Проверить новую версию и установить её", about: "Что такое SCT и связанные сайты" },
-    overlayStyle: "Вид HUD-оверлея", arrivalStyle: "Вид прибытия", boardStyle: "Вид посадки",
+    tabs: { link: "Связь", overlay: "HUD", alerts: "Предупреждения", callouts: "Объявления", voice: "Голос", ai: "ИИ", update: "Обновление", about: "О программе" },
+    tabLead: { link: "Адрес телеметрии игры, пароль и повторное подключение", overlay: "Каждый HUD на экране игры, его выключатель и виды, если они есть", alerts: "Прибытие, угроза, посадка, двери и пороги предупреждений", callouts: "Какие фразы слушать. Окна остаются на странице HUD", voice: "Голоса, скорость, громкость и эффекты корабельного ИИ", ai: "Локальная или облачная модель и чтение ответов", update: "Проверить новую версию и установить её", about: "Что такое SCT и связанные сайты" },
+    overlayStyle: "Виды полётного HUD", arrivalStyle: "Виды предупреждения о прибытии", boardStyle: "Виды предупреждения о посадке",
     overlayStyles: ["Панель", "Компактный", "Голо", "Лётная полоса"], alertStyles: ["Центральное табло", "Голографический текст", "Верхний баннер", "Левая сводка"],
     pilot: "ПИЛОТ", ship: "КОРАБЛЬ", loc: "МЕСТО", connected: "НА СВЯЗИ", demo: "ДЕМО",
     footer: "НЕОФИЦИАЛЬНАЯ ПРОГРАММА · ЛОКАЛЬНАЯ ТЕЛЕМЕТРИЯ", maker: "Автор: GuguguBear",
@@ -468,8 +468,7 @@ function navFor(page: DemoPage) {
 }
 
 function settingsTab(page: DemoPage) {
-  if (page === "hud-settings") return "overlay";
-  if (page === "alerts") return "alerts";
+  if (page === "hud-settings" || page === "alerts") return "overlay";
   if (page === "callouts") return "callouts";
   if (page === "voice-settings") return "voice";
   if (page === "ai-settings") return "ai";
@@ -479,8 +478,7 @@ function settingsTab(page: DemoPage) {
 }
 
 function settingsPage(tab: "link" | "overlay" | "alerts" | "callouts" | "voice" | "ai" | "update" | "about"): DemoPage {
-  if (tab === "overlay") return "hud-settings";
-  if (tab === "alerts") return "alerts";
+  if (tab === "overlay" || tab === "alerts") return "hud-settings";
   if (tab === "callouts") return "callouts";
   if (tab === "voice") return "voice-settings";
   if (tab === "ai") return "ai-settings";
@@ -607,16 +605,14 @@ function body(page: DemoPage, t: DemoCopy) {
   }
   if (page === "settings" || page === "alerts" || page === "hud-settings" || page === "voice-settings" || page === "callouts" || page === "ai-settings" || page === "update-settings" || page === "about") {
     const tab = settingsTab(page);
-    const tabs = (["link", "overlay", "alerts", "callouts", "voice", "ai", "update", "about"] as const).map((id) => {
+    const tabs = (["link", "overlay", "callouts", "voice", "ai", "update", "about"] as const).map((id) => {
       return `<button class="settings-nav-btn ${tab === id ? "on" : ""}" type="button" data-demo-page="${settingsPage(id)}"><b>${esc(t.tabs[id])}</b><small>${esc(t.tabLead[id])}</small></button>`;
     }).join("");
     const styles = (kind: string, names: [string, string, string, string], selected: number) =>
       `<div class="choice-grid">${names.map((name, index) => `<button class="choice ${index === selected ? "on" : ""}" type="button" data-demo-style="${kind}" data-style-index="${index}">${esc(name)}</button>`).join("")}</div>`;
     const fieldLabels = [t.speed, t.alt, t.heading, t.fuel, t.qtFuel, t.shields, t.hull, t.master];
     const pane = tab === "overlay"
-      ? `${panel(t.overlayStyle, styles("overlay", t.overlayStyles, overlayStyle))}${panel(t.overlayFields, `<div class="field-grid">${FIELD_IDS.map((id, index) => `<label class="check"><input type="checkbox" data-demo-field="${id}" ${overlayFields.has(id) ? "checked" : ""} />${esc(fieldLabels[index])}</label>`).join("")}</div>`)}`
-      : tab === "alerts"
-        ? `${panel(t.arrivalStyle, styles("arrival", t.alertStyles, arrivalStyle))}${panel(t.boardStyle, styles("board", t.alertStyles, boardStyle))}${panel(t.tabs.alerts, `${kv(t.fuel, "25%")}${kv(t.shields, "25%")}${kv(t.thirst, "40%")}${kv(t.hunger, "40%")}`)}`
+      ? `${panel(t.overlayStyle, styles("overlay", t.overlayStyles, overlayStyle))}${panel(t.overlayFields, `<div class="field-grid">${FIELD_IDS.map((id, index) => `<label class="check"><input type="checkbox" data-demo-field="${id}" ${overlayFields.has(id) ? "checked" : ""} />${esc(fieldLabels[index])}</label>`).join("")}</div>`)}${panel(t.arrivalStyle, styles("arrival", t.alertStyles, arrivalStyle))}${panel(t.boardStyle, styles("board", t.alertStyles, boardStyle))}`
         : tab === "callouts"
           ? panel(t.tabs.callouts, `<div class="field-grid">${t.calloutItems.map((name, index) => `<label class="check"><input type="checkbox" data-demo-callout="${index}" ${calloutsOn.has(index) ? "checked" : ""} />${esc(name)}</label>`).join("")}</div>`)
           : tab === "voice"
