@@ -533,12 +533,40 @@ pub fn settings_path() -> PathBuf {
         .join("settings.json")
 }
 
+fn unlock_secrets(settings: &mut Settings) -> bool {
+    let mut migrated = false;
+    for value in [
+        &mut settings.passphrase,
+        &mut settings.cloud_api_key,
+        &mut settings.lan_pin,
+    ] {
+        if !value.is_empty() && !crate::secret::is_protected(value) {
+            migrated = true;
+        }
+        *value = crate::secret::unprotect(value);
+    }
+    migrated
+}
+
+fn locked_settings(settings: &Settings) -> Settings {
+    let mut locked = settings.clone();
+    locked.passphrase = crate::secret::protect(&settings.passphrase);
+    locked.cloud_api_key = crate::secret::protect(&settings.cloud_api_key);
+    locked.lan_pin = crate::secret::protect(&settings.lan_pin);
+    locked
+}
+
 pub fn load() -> Settings {
     let path = settings_path();
-    fs::read_to_string(path)
+    let mut settings = fs::read_to_string(path)
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    let migrated = unlock_secrets(&mut settings);
+    if migrated {
+        let _ = save(&settings);
+    }
+    settings
 }
 
 pub fn save(settings: &Settings) -> Result<(), String> {
@@ -546,7 +574,7 @@ pub fn save(settings: &Settings) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    let text = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
+    let text = serde_json::to_string_pretty(&locked_settings(settings)).map_err(|e| e.to_string())?;
     fs::write(path, text).map_err(|e| e.to_string())
 }
 

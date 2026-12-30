@@ -84,6 +84,13 @@ if (Test-Path $websitePackagePath) {
     Write-Text $websitePackagePath $websitePackage
 }
 
+$websiteIndexPath = Join-Path $Root "website\index.html"
+if (Test-Path $websiteIndexPath) {
+    $websiteIndex = Read-Text $websiteIndexPath
+    $websiteIndex = [regex]::Replace($websiteIndex, '("softwareVersion": ")[^"]+(")', "`${1}$next`${2}", 1)
+    Write-Text $websiteIndexPath $websiteIndex
+}
+
 $mainPath = Join-Path $Root "src\main.ts"
 $main = Read-Text $mainPath
 $main = $main.Replace('let appVersion = "' + $current.Text + '"', 'let appVersion = "' + $next + '"')

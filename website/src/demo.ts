@@ -10,6 +10,9 @@ export type DemoPage =
   | "threat"
   | "diet"
   | "arrival"
+  | "board"
+  | "door"
+  | "threshold"
   | "alerts"
   | "hud-settings"
   | "comms"
@@ -530,7 +533,7 @@ function settingsPage(tab: "link" | "overlay" | "alerts" | "callouts" | "voice" 
 }
 
 function isGameScene(page: DemoPage) {
-  return page === "overlay" || page === "threat" || page === "diet" || page === "arrival";
+  return page === "overlay" || page === "threat" || page === "diet" || page === "arrival" || page === "board" || page === "door" || page === "threshold";
 }
 
 function lamps(t: DemoCopy, page: DemoPage) {
@@ -597,7 +600,13 @@ function gameScene(page: DemoPage, t: DemoCopy) {
       ? `<div class="diet-panel warn"><div class="scan"></div><div class="kicker">${esc(t.dietTitle)}</div><div class="level">${esc(t.dietWarn)}</div><div class="line">${esc(t.thirst)} 42%</div><div class="meta">${esc(t.dietWarn)}</div><div class="line">${esc(t.hunger)} 38%</div><div class="meta">${esc(t.dietWarn)}</div></div>`
       : page === "arrival"
         ? `<div class="arrival-panel"><div class="bar"></div><div class="kicker">${esc(t.arrive)} · ${esc(t.arriveKind)}</div><div class="place">${esc(t.arrivePlace)}</div><div class="path">Stanton / Crusader / Port Olisar</div></div>`
-        : "";
+        : page === "board"
+          ? `<div class="arrival-panel"><div class="bar"></div><div class="kicker">${esc(t.boardStyle)}</div><div class="place">RSI Aurora Mk I MR</div><div class="path">Stanton / Crusader / Port Olisar</div></div>`
+          : page === "door"
+            ? `<div class="diet-panel warn"><div class="scan"></div><div class="kicker">${esc(t.doorHud)}</div><div class="level">${esc(t.doors)}</div><div class="line">${esc(t.lockedDoors)} · ${esc(t.lockedState)}</div></div>`
+            : page === "threshold"
+              ? `<div class="diet-panel warn"><div class="scan"></div><div class="kicker">${esc(t.thresholdHud)}</div><div class="level">${esc(t.fuel)}</div><div class="line">${esc(t.fuel)} 18%</div></div>`
+              : "";
   return `<div class="game-scene">
     <div class="game-sky" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
     ${hud(t)}
@@ -663,7 +672,7 @@ function body(page: DemoPage, t: DemoCopy) {
       `<section class="panel hud-demo-card"><div class="panel-h"><h2>${esc(title)}</h2><small>${esc(badge)}</small></div><div class="panel-b">${body}</div></section>`;
     const fieldLabels = [t.speed, t.alt, t.heading, t.fuel, t.qtFuel, t.shields, t.hull, t.master];
     const pane = tab === "overlay"
-      ? `<p class="muted">${esc(t.hudGuide)}</p>${hudCard(t.flightHud, t.stylesN.replace("{n}", "4"), `<button class="btn" type="button" data-demo-page="overlay">${esc(t.preview)}</button>${styles("overlay", t.overlayStyles, overlayStyle)}<div class="field-grid">${FIELD_IDS.map((id, index) => `<label class="check"><input type="checkbox" data-demo-field="${id}" ${overlayFields.has(id) ? "checked" : ""} />${esc(fieldLabels[index])}</label>`).join("")}</div>`)}${hudCard(t.favoritesHud, t.stylesN.replace("{n}", "3"), `<button class="btn" type="button">${esc(t.preview)}</button>${styles("favorite", t.favoriteStyles, favoriteStyle)}`)}${hudCard(t.arrive, t.stylesN.replace("{n}", "4"), `<button class="btn" type="button" data-demo-page="arrival">${esc(t.preview)}</button>${styles("arrival", t.alertStyles, arrivalStyle)}`)}${hudCard(t.threatHud, t.stylesN.replace("{n}", "2"), `<button class="btn" type="button" data-demo-page="threat">${esc(t.preview)}</button>`)}${hudCard(t.boardStyle, t.stylesN.replace("{n}", "4"), `${styles("board", t.alertStyles, boardStyle)}`)}${hudCard(t.doorHud, t.oneLook, `<p class="muted">${esc(t.oneLook)}</p>`)}${hudCard(t.thresholdHud, t.oneLook, `<p class="muted">${esc(t.oneLook)}</p>`)}${hudCard(t.dietHud, t.oneLook, `<button class="btn" type="button" data-demo-page="diet">${esc(t.preview)}</button>`)}`
+      ? `<p class="muted">${esc(t.hudGuide)}</p>${hudCard(t.flightHud, t.stylesN.replace("{n}", "4"), `<button class="btn" type="button" data-demo-page="overlay">${esc(t.preview)}</button>${styles("overlay", t.overlayStyles, overlayStyle)}<div class="field-grid">${FIELD_IDS.map((id, index) => `<label class="check"><input type="checkbox" data-demo-field="${id}" ${overlayFields.has(id) ? "checked" : ""} />${esc(fieldLabels[index])}</label>`).join("")}</div>`)}${hudCard(t.favoritesHud, t.stylesN.replace("{n}", "3"), `<button class="btn" type="button" data-demo-page="favorites">${esc(t.preview)}</button>${styles("favorite", t.favoriteStyles, favoriteStyle)}`)}${hudCard(t.arrive, t.stylesN.replace("{n}", "4"), `<button class="btn" type="button" data-demo-page="arrival">${esc(t.preview)}</button>${styles("arrival", t.alertStyles, arrivalStyle)}`)}${hudCard(t.threatHud, t.stylesN.replace("{n}", "2"), `<button class="btn" type="button" data-demo-page="threat">${esc(t.preview)}</button>`)}${hudCard(t.boardStyle, t.stylesN.replace("{n}", "4"), `<button class="btn" type="button" data-demo-page="board">${esc(t.preview)}</button>${styles("board", t.alertStyles, boardStyle)}`)}${hudCard(t.doorHud, t.oneLook, `<button class="btn" type="button" data-demo-page="door">${esc(t.preview)}</button><p class="muted">${esc(t.oneLook)}</p>`)}${hudCard(t.thresholdHud, t.oneLook, `<button class="btn" type="button" data-demo-page="threshold">${esc(t.preview)}</button><p class="muted">${esc(t.oneLook)}</p>`)}${hudCard(t.dietHud, t.oneLook, `<button class="btn" type="button" data-demo-page="diet">${esc(t.preview)}</button>`)}`
         : tab === "callouts"
           ? panel(t.tabs.callouts, `<div class="field-grid">${t.calloutItems.map((name, index) => `<label class="check"><input type="checkbox" data-demo-callout="${index}" ${calloutsOn.has(index) ? "checked" : ""} />${esc(name)}</label>`).join("")}</div>`)
           : tab === "voice"

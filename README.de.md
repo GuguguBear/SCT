@@ -50,12 +50,14 @@ Star Citizen, Squadron 42, Roberts Space Industries, Cloud Imperium Games und ve
 - Verbindung zum lokalen Telemetriedienst des Spiels (Standard `127.0.0.1:2942`)
 - Live-Anzeigen für Flug, Schiff, Pilot und Auftrag
 - Overlay im Spiel mit Tafel, Kompakt, Holo oder Flugleiste
+- Favoriten öffnen sich als Rad, Scheibe oder kategorisiertes Popup. Rad und Scheibe zeigen angeheftete Favoriten; das Popup listet alle aktuellen Aktionen nach Kategorie
+- HUD-Einstellungen sind nach Ebene gruppiert. Ebenen mit mehreren Ansichten können den Stil wechseln, und jede Karte kann das Ergebnis zeigen
 - Löst nur offizielle Aktionen aus, die das Spiel aktuell erlaubt
 - KI-Assistent über einen lokalen OpenAI-kompatiblen Endpunkt oder einen vom Spieler eingerichteten Cloud-Endpunkt
 - Spracheingabe und vorgelesene Antworten
 - Demomodus, wenn das Spiel nicht läuft
 - Nach Aktivierung durch den Spieler kann ein Tablet oder Telefon im selben lokalen Netz koppeln, Telemetrie sehen und aktuell verfügbare Aktionen auslösen
-- Eine Android-APK für Handy und Tablet folgt in Kürze. Bis zum öffentlichen Download die am PC angezeigte Adresse im Browser öffnen
+- Eine Android-APK für Handy und Tablet kann von der Website geladen werden. Die am PC angezeigte Adresse lässt sich weiter im Browser öffnen
 
 Dieses Projekt kann keine Informationen liefern, die die offizielle Schnittstelle nicht bereitstellt, etwa Listen naher Spieler, den Erfassungsstatus anderer Spieler oder nicht freigegebene Kampfsteuerungen. Die Telemetry API kann sich mit Spielversionen ändern.
 
@@ -88,7 +90,7 @@ Die Desktop-App prüft neue Versionen über die Releases des Open-Source-Reposit
 
 Ältere Installationen prüfen weiter `https://github.com/GuguguBear/SCT-releases`. Dieses Repository bleibt eine Weile öffentlich, damit diese Clients aktualisieren können. Nach dem Wechsel auf eine neuere Version kommen spätere Updates aus dem Open-Source-Repository.
 
-Eine Android-APK für Handy und Tablet folgt in Kürze. Bis zum öffentlichen Download die am PC angezeigte Adresse im Browser von Handy oder Tablet öffnen und koppeln. Die APK hat derzeit kein eigenes automatisches Update. Die Seite wird von SCT auf dem Computer über das lokale Netz bereitgestellt. Nach einem Update der Desktop-App zeigt ein erneutes Öffnen die neue Seite. Die APK-Hülle selbst muss neu installiert werden.
+Eine Android-APK für Handy und Tablet kann von der Website geladen werden. Die am PC angezeigte Adresse lässt sich weiter im Browser von Handy oder Tablet öffnen und koppeln. Die APK hat derzeit kein eigenes automatisches Update. Die Seite wird von SCT auf dem Computer über das lokale Netz bereitgestellt. Nach einem Update der Desktop-App zeigt ein erneutes Öffnen die neue Seite. Die APK-Hülle selbst muss neu installiert werden.
 
 Zum Veröffentlichen einer neuen Version den folgenden Befehl ausführen. Das Skript erhöht zuerst die Version, sonst ignorieren installierte Clients das Update:
 

@@ -2,6 +2,7 @@ mod ai;
 mod ai_catalog;
 mod demo;
 mod location;
+mod secret;
 mod settings;
 mod snapshot;
 mod neural_tts;
@@ -95,6 +96,7 @@ async fn save_settings(
     sync_favorites_hotkey(&app).await;
     emit_hud_style(&app).await;
     let _ = app.emit("settings-changed", view.clone());
+    sync_favorites_window(&app).await;
     if preview_dirty && hud_editing(&app) {
         refresh_hud_layout_preview(&app).await;
     }
@@ -464,6 +466,38 @@ async fn hide_favorites_menu_window(app: &AppHandle) {
     }
 }
 
+fn favorites_window_size(style: &str, window: &WebviewWindow) -> (f64, f64) {
+    if style == "popup" {
+        if let Some(monitor) = window.current_monitor().ok().flatten() {
+            let scale = monitor.scale_factor();
+            let size = monitor.size();
+            let logical_w = size.width as f64 / scale;
+            let logical_h = size.height as f64 / scale;
+            return (
+                (logical_w * 0.88).clamp(760.0, 1480.0),
+                (logical_h * 0.80).clamp(520.0, 960.0),
+            );
+        }
+        (1080.0, 740.0)
+    } else {
+        (560.0, 560.0)
+    }
+}
+
+async fn sync_favorites_window(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("wheel") else {
+        return;
+    };
+    if !window.is_visible().unwrap_or(false) {
+        let _ = window.emit("favorites-refresh", ());
+        return;
+    }
+    let settings = app.state::<AppState>().settings.lock().await.clone();
+    let (width, height) = favorites_window_size(&settings.favorites_menu_style, &window);
+    let _ = window.set_size(Size::Logical(LogicalSize::new(width, height)));
+    let _ = window.emit("favorites-refresh", ());
+}
+
 pub(crate) async fn toggle_favorites_menu(app: &AppHandle) -> Result<(), String> {
     if !hotkey_hook::should_fire() {
         return Ok(());
@@ -478,22 +512,7 @@ pub(crate) async fn toggle_favorites_menu(app: &AppHandle) -> Result<(), String>
     }
     let settings = app.state::<AppState>().settings.lock().await.clone();
     let monitor = window.current_monitor().ok().flatten();
-    let (width, height) = if settings.favorites_menu_style == "popup" {
-        if let Some(monitor) = monitor.as_ref() {
-            let scale = monitor.scale_factor();
-            let size = monitor.size();
-            let logical_w = size.width as f64 / scale;
-            let logical_h = size.height as f64 / scale;
-            (
-                (logical_w * 0.88).clamp(760.0, 1480.0),
-                (logical_h * 0.80).clamp(520.0, 960.0),
-            )
-        } else {
-            (1080.0, 740.0)
-        }
-    } else {
-        (560.0, 560.0)
-    };
+    let (width, height) = favorites_window_size(&settings.favorites_menu_style, &window);
     let _ = window.set_size(Size::Logical(LogicalSize::new(width, height)));
     if let Some(monitor) = monitor.as_ref() {
         let scale = monitor.scale_factor();
@@ -546,22 +565,7 @@ async fn show_favorites_preview(app: &AppHandle) -> Result<(), String> {
     };
     let settings = app.state::<AppState>().settings.lock().await.clone();
     let monitor = window.current_monitor().ok().flatten();
-    let (width, height) = if settings.favorites_menu_style == "popup" {
-        if let Some(monitor) = monitor.as_ref() {
-            let scale = monitor.scale_factor();
-            let size = monitor.size();
-            let logical_w = size.width as f64 / scale;
-            let logical_h = size.height as f64 / scale;
-            (
-                (logical_w * 0.88).clamp(760.0, 1480.0),
-                (logical_h * 0.80).clamp(520.0, 960.0),
-            )
-        } else {
-            (1080.0, 740.0)
-        }
-    } else {
-        (560.0, 560.0)
-    };
+    let (width, height) = favorites_window_size(&settings.favorites_menu_style, &window);
     let _ = window.set_size(Size::Logical(LogicalSize::new(width, height)));
     if let Some(monitor) = monitor.as_ref() {
         let scale = monitor.scale_factor();

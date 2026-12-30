@@ -391,7 +391,7 @@ function homeHtml() {
             <div>
               <div class="cta">
                 <a class="btn primary" href="/download">${escapeHtml(t.windows)}</a>
-                <span class="btn soon" aria-disabled="true">${escapeHtml(t.apk)} · ${escapeHtml(t.apkSoon)}</span>
+                <a class="btn" href="/download/apk">${escapeHtml(t.apk)} · ${escapeHtml(t.apkSoon)}</a>
                 <a class="btn" href="${GITHUB}" target="_blank" rel="noopener noreferrer">${escapeHtml(t.source)}</a>
               </div>
               <p class="note">${escapeHtml(t.apkBody)}</p>
@@ -405,7 +405,7 @@ function homeHtml() {
             </div>
             <div class="link-list">
               <a href="/download"><span>${escapeHtml(t.windows)}</span><span>↓</span></a>
-              <div class="soon-row"><span>${escapeHtml(t.apk)}</span><span>${escapeHtml(t.apkSoon)}</span></div>
+              <a href="/download/apk"><span>${escapeHtml(t.apk)}</span><span>${escapeHtml(t.apkSoon)}</span></a>
               <a href="${GITHUB}" target="_blank" rel="noopener noreferrer"><span>${escapeHtml(t.source)}</span><span>↗</span></a>
               <a href="${RELEASES}" target="_blank" rel="noopener noreferrer"><span>${escapeHtml(t.updateChannel)}</span><span>↗</span></a>
             </div>

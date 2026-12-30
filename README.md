@@ -50,12 +50,14 @@ Star Citizen, Squadron 42, Roberts Space Industries, Cloud Imperium Games, and r
 - Connects to the game's local telemetry service (default `127.0.0.1:2942`)
 - Live instruments for flight, ship, pilot, and contract
 - In-game overlay with panel, compact, holo, and flight-strip styles
+- Favorites can open as a wheel, dial, or categorized popup. The wheel and dial show pinned favorites; the popup lists every current action by category
+- HUD settings are grouped by layer. Layers with more than one look can change style, and each card can preview the result
 - Triggers only official actions the game currently allows
 - AI assistant through a local OpenAI-compatible endpoint, or a cloud endpoint configured by the player
 - Voice input and spoken replies
 - Demo mode when the game is not running
 - After the player enables it, a tablet or phone on the same local network can pair, view telemetry, and trigger currently available actions
-- An Android APK for phones and tablets is coming soon. Until the public download is available, open the address shown on the PC in a browser
+- An Android APK for phones and tablets can be downloaded from the website. The address shown on the PC can still be opened in a browser
 
 This project cannot provide information the official interface does not give, such as nearby player lists, other players' lock state, or combat controls that are not exposed. The Telemetry API may change with game versions.
 
@@ -88,7 +90,7 @@ The desktop app checks for new versions from the open-source repository releases
 
 Older installs still check `https://github.com/GuguguBear/SCT-releases`. That repository stays public for a while so those clients can update. After they move to a newer build, later updates come from the open-source repository.
 
-An Android APK for phones and tablets is coming soon. Until the public download is available, open the address shown on the PC in a phone or tablet browser and pair. The APK does not currently have its own automatic update. The page is served by SCT on the computer over the local network. After the desktop app is updated, reopening the page shows the new page. The APK shell itself needs a new install.
+An Android APK for phones and tablets can be downloaded from the website. The address shown on the PC can still be opened in a phone or tablet browser and paired. The APK does not currently have its own automatic update. The page is served by SCT on the computer over the local network. After the desktop app is updated, reopening the page shows the new page. The APK shell itself needs a new install.
 
 To publish a new version, run the command below. The script raises the version first, because installed clients ignore an update whose version is not higher:
 

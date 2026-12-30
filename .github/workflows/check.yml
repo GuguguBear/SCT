@@ -1,0 +1,30 @@
+name: check
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install frontend
+        run: npm ci
+      - name: Install website
+        run: npm ci
+        working-directory: website
+      - name: Typecheck app
+        run: npx tsc --noEmit
+      - name: Typecheck website
+        run: npx tsc --noEmit
+        working-directory: website
+      - name: Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Public secret scan
+        run: node scripts/check-public-secrets.mjs

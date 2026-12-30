@@ -23,6 +23,13 @@ function Write-Step([string]$Text) {
     Write-Host "==> $Text" -ForegroundColor Cyan
 }
 
+function Invoke-Native([string]$File, [string[]]$Arguments) {
+    & $File @Arguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "$File $($Arguments -join ' ') 失败，退出码 $LASTEXITCODE"
+    }
+}
+
 function Get-PublishedVersion([string]$Repo) {
     try {
         $published = Invoke-RestMethod "https://github.com/$Repo/releases/latest/download/latest.json"
@@ -98,6 +105,17 @@ if ($publishedVersion) {
 }
 $tag = "v$version"
 
+Write-Step "发布前检查"
+Invoke-Native "npx" @("tsc", "--noEmit")
+Push-Location (Join-Path $Root "website")
+try {
+    Invoke-Native "npx" @("tsc", "--noEmit")
+} finally {
+    Pop-Location
+}
+Invoke-Native "cargo" @("test", "--manifest-path", (Join-Path $Root "src-tauri\Cargo.toml"))
+Invoke-Native "node" @((Join-Path $Root "scripts\check-public-secrets.mjs"))
+
 Write-Step "检查 GitHub 登录"
 gh auth status | Out-Host
 
@@ -154,16 +172,20 @@ function Write-LatestJson([string]$TargetRepo) {
 $msi = Get-ChildItem (Join-Path $Root "release") -Filter "*.msi" -ErrorAction SilentlyContinue |
     Where-Object { $_.Name -like "*_${version}_*" } |
     Select-Object -First 1
+$apk = Join-Path $Root "release\SCT-tablet.apk"
+if (-not (Test-Path $apk)) {
+    throw "没有找到平板 APK $apk"
+}
 
 Write-Step "上传 $tag 到开源仓库"
 $latestPath = Write-LatestJson $repo
-$assets = @($nsis.FullName, $sigPath, $latestPath)
+$assets = @($nsis.FullName, $sigPath, $latestPath, $apk)
 if ($msi) { $assets += $msi.FullName }
 Publish-ReleaseAssets $repo $tag "SCT $version" $Notes $assets
 
 Write-Step "同步 $tag 到过渡更新通道"
 $legacyLatestPath = Write-LatestJson $legacyRepo
-$legacyAssets = @($nsis.FullName, $sigPath, $legacyLatestPath)
+$legacyAssets = @($nsis.FullName, $sigPath, $legacyLatestPath, $apk)
 if ($msi) { $legacyAssets += $msi.FullName }
 Publish-ReleaseAssets $legacyRepo $tag "SCT $version" $Notes $legacyAssets
 

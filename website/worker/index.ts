@@ -3,6 +3,7 @@ const LATEST_JSON =
 const FALLBACK_LATEST_JSON =
   "https://github.com/GuguguBear/SCT-releases/releases/latest/download/latest.json";
 const RELEASES = "https://github.com/GuguguBear/SCT/releases/latest";
+const APK = "https://github.com/GuguguBear/SCT/releases/latest/download/SCT-tablet.apk";
 const DOWNLOAD_PREFIXES = [
   "https://github.com/GuguguBear/SCT/releases/download/",
   "https://github.com/GuguguBear/SCT-releases/releases/download/",
@@ -126,6 +127,10 @@ export default {
     if (url.pathname === "/download" || url.pathname === "/download/") {
       const installer = installerUrl(await readLatest());
       return withSecurity(Response.redirect(installer ?? RELEASES, 302));
+    }
+
+    if (url.pathname === "/download/apk" || url.pathname === "/download/apk/") {
+      return withSecurity(Response.redirect(APK, 302));
     }
 
     const asset = await env.ASSETS.fetch(request);
