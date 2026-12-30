@@ -6,6 +6,7 @@ export type DemoPage =
   | "dashboard"
   | "overlay"
   | "actions"
+  | "favorites"
   | "threat"
   | "diet"
   | "arrival"
@@ -33,6 +34,18 @@ type DemoCopy = {
   boardStyle: string;
   overlayStyles: [string, string, string, string];
   alertStyles: [string, string, string, string];
+  hudGuide: string;
+  preview: string;
+  stylesN: string;
+  oneLook: string;
+  favoriteStyle: string;
+  favoriteStyles: [string, string, string];
+  flightHud: string;
+  favoritesHud: string;
+  threatHud: string;
+  doorHud: string;
+  thresholdHud: string;
+  dietHud: string;
   pilot: string;
   ship: string;
   loc: string;
@@ -127,6 +140,10 @@ const COPY: Record<Lang, DemoCopy> = {
     tabLead: { link: "游戏遥测地址、口令和断线重连", overlay: "游戏画面上的每一块界面，各自开关；有款式的才能换样子", alerts: "抵达、威胁、登船、舱门，以及燃料和饮食提醒线", callouts: "选择要听的播报。弹窗仍在 HUD 页设置", voice: "声线、语速、音量和舰载音效", ai: "本地或云端模型，以及是否朗读回复", update: "检查并安装新版本", about: "软件说明和相关站点" },
     overlayStyle: "飞行仪表的款式", arrivalStyle: "抵达提醒的款式", boardStyle: "登船提醒的款式",
     overlayStyles: ["面板", "紧凑", "全息", "飞行横条"], alertStyles: ["中央面板", "全息字", "上沿横幅", "左侧读出"],
+    hudGuide: "每一块界面单独一张卡片。有多种样子才出现款式。点预览就能看到实际效果。",
+    preview: "预览效果", stylesN: "{n} 种款式", oneLook: "一种样子",
+    favoriteStyle: "我的最爱菜单", favoriteStyles: ["滚轮", "转盘", "弹窗"],
+    flightHud: "飞行仪表", favoritesHud: "我的最爱菜单", threatHud: "威胁提醒", doorHud: "舱门提醒", thresholdHud: "资源提醒", dietHud: "饮食提醒",
     pilot: "飞行员", ship: "舰船", loc: "位置", connected: "已连接", demo: "演示",
     footer: "非官方辅助程序 · 本地遥测", maker: "制作：GuguguBear",
     inGame: "游戏中", armistice: "停战区", flight: "飞行",
@@ -166,6 +183,10 @@ const COPY: Record<Lang, DemoCopy> = {
     tabLead: { link: "遊戲遙測位址、口令和斷線重連", overlay: "遊戲畫面上的每一塊介面，各自開關；有款式的才能換樣子", alerts: "抵達、威脅、登機、艙門，以及燃料和飲食提醒線", callouts: "選擇要聽的播報。彈窗仍在 HUD 頁設定", voice: "聲線、語速、音量和艦載音效", ai: "本機或雲端模型，以及是否朗讀回覆", update: "檢查並安裝新版本", about: "軟體說明和相關站點" },
     overlayStyle: "飛行儀表的款式", arrivalStyle: "抵達提醒的款式", boardStyle: "登機提醒的款式",
     overlayStyles: ["面板", "緊湊", "全息", "飛行橫條"], alertStyles: ["中央面板", "全息字", "上緣橫幅", "左側讀出"],
+    hudGuide: "每一塊介面單獨一張卡片。有多種樣子才出現款式。點預覽就能看到實際效果。",
+    preview: "預覽效果", stylesN: "{n} 種款式", oneLook: "一種樣子",
+    favoriteStyle: "我的最愛選單", favoriteStyles: ["滾輪", "轉盤", "彈窗"],
+    flightHud: "飛行儀表", favoritesHud: "我的最愛選單", threatHud: "威脅提醒", doorHud: "艙門提醒", thresholdHud: "資源提醒", dietHud: "飲食提醒",
     pilot: "飛行員", ship: "艦船", loc: "位置", connected: "已連線", demo: "示範",
     footer: "非官方輔助程式 · 本機遙測", maker: "製作：GuguguBear",
     inGame: "遊戲中", armistice: "停戰區", flight: "飛行",
@@ -205,6 +226,10 @@ const COPY: Record<Lang, DemoCopy> = {
     tabLead: { link: "Game telemetry address, passphrase, and reconnect", overlay: "Each on-screen HUD, its switch, and its styles if it has any", alerts: "Arrival, threat, boarding, doors, and warning lines", callouts: "Choose which lines to hear. Popups stay on the HUD page", voice: "Voices, speed, volume, and ship-AI effects", ai: "Local or cloud model, and spoken replies", update: "Check for a new version and install it", about: "What SCT is, and related sites" },
     overlayStyle: "Styles for the flight HUD", arrivalStyle: "Styles for the arrival alert", boardStyle: "Styles for the boarding alert",
     overlayStyles: ["Panel", "Compact", "Holo", "Flight strip"], alertStyles: ["Center panel", "Holo text", "Top banner", "Left readout"],
+    hudGuide: "Each on-screen HUD has its own card. Style buttons appear only when that HUD has more than one look. Preview shows the real thing.",
+    preview: "Preview this HUD", stylesN: "{n} styles", oneLook: "One look",
+    favoriteStyle: "Favorites menu", favoriteStyles: ["Wheel", "Dial", "Popup"],
+    flightHud: "Flight HUD", favoritesHud: "Favorites menu", threatHud: "Threat alert", doorHud: "Door alert", thresholdHud: "Resource warnings", dietHud: "Diet warnings",
     pilot: "PILOT", ship: "SHIP", loc: "LOC", connected: "CONNECTED", demo: "DEMO",
     footer: "UNOFFICIAL TOOL · LOCAL TELEMETRY", maker: "Made by GuguguBear",
     inGame: "IN GAME", armistice: "ARMISTICE", flight: "FLIGHT",
@@ -244,6 +269,10 @@ const COPY: Record<Lang, DemoCopy> = {
     tabLead: { link: "Adresse der Spieltelemetrie, Passphrase und Neuverbindung", overlay: "Jedes HUD auf dem Spielbild, sein Schalter und seine Stile, falls vorhanden", alerts: "Ankunft, Bedrohung, Einstieg, Türen und Warnschwellen", callouts: "Welche Zeilen vorgelesen werden. Hinweise bleiben auf der HUD-Seite", voice: "Stimmen, Tempo, Lautstärke und Schiffs-KI-Effekte", ai: "Lokales oder Cloud-Modell und vorgelesene Antworten", update: "Neue Version prüfen und installieren", about: "Was SCT ist, und verwandte Seiten" },
     overlayStyle: "Stile für das Flug-HUD", arrivalStyle: "Stile für den Ankunftshinweis", boardStyle: "Stile für den Einstiegshinweis",
     overlayStyles: ["Tafel", "Kompakt", "Holo", "Flugleiste"], alertStyles: ["Mittelfeld", "Holo-Schrift", "Oberes Banner", "Linke Anzeige"],
+    hudGuide: "Jedes HUD auf dem Bild hat eine eigene Karte. Stile erscheinen nur bei mehr als einem Aussehen. Die Vorschau zeigt das echte Bild.",
+    preview: "Dieses HUD ansehen", stylesN: "{n} Stile", oneLook: "Ein Aussehen",
+    favoriteStyle: "Favoritenmenü", favoriteStyles: ["Rad", "Scheibe", "Fenster"],
+    flightHud: "Flug-HUD", favoritesHud: "Favoritenmenü", threatHud: "Bedrohungshinweis", doorHud: "Türhinweis", thresholdHud: "Ressourcenwarnung", dietHud: "Versorgungswarnung",
     pilot: "PILOT", ship: "SCHIFF", loc: "ORT", connected: "VERBUNDEN", demo: "DEMO",
     footer: "INOFFIZIELLES BEGLEITPROGRAMM · LOKALE TELEMETRIE", maker: "Von GuguguBear",
     inGame: "IM SPIEL", armistice: "WAFFENRUHE", flight: "FLUG",
@@ -283,6 +312,10 @@ const COPY: Record<Lang, DemoCopy> = {
     tabLead: { link: "게임 텔레메트리 주소, 암호, 다시 연결", overlay: "게임 화면의 HUD마다 따로 켜고, 스타일이 있는 것만 바꿉니다", alerts: "도착, 위협, 탑승, 출입문, 경고 기준", callouts: "들을 안내를 고릅니다. 팝업은 HUD 화면에 있습니다", voice: "목소리, 속도, 음량, 함선 AI 효과", ai: "로컬 또는 클라우드 모델, 답변 읽기", update: "새 버전을 확인하고 설치", about: "SCT 소개와 관련 사이트" },
     overlayStyle: "비행 HUD의 스타일", arrivalStyle: "도착 알림의 스타일", boardStyle: "탑승 알림의 스타일",
     overlayStyles: ["패널", "컴팩트", "홀로", "비행 가로줄"], alertStyles: ["중앙 패널", "홀로 글자", "위쪽 배너", "왼쪽 표시"],
+    hudGuide: "화면의 HUD마다 카드가 따로 있습니다. 모양이 여러 개일 때만 스타일이 나오고, 미리보기로 실제 화면을 볼 수 있습니다.",
+    preview: "미리보기", stylesN: "스타일 {n}개", oneLook: "모양 하나",
+    favoriteStyle: "즐겨찾기 메뉴", favoriteStyles: ["휠", "다이얼", "팝업"],
+    flightHud: "비행 HUD", favoritesHud: "즐겨찾기 메뉴", threatHud: "위협 알림", doorHud: "출입문 알림", thresholdHud: "자원 경고", dietHud: "식음 경고",
     pilot: "조종사", ship: "함선", loc: "위치", connected: "연결됨", demo: "데모",
     footer: "비공식 동반 프로그램 · 로컬 텔레메트리", maker: "제작: GuguguBear",
     inGame: "게임 중", armistice: "정전 구역", flight: "비행",
@@ -322,6 +355,10 @@ const COPY: Record<Lang, DemoCopy> = {
     tabLead: { link: "ゲームのテレメトリのアドレス、パスフレーズ、再接続", overlay: "ゲーム画面の HUD ごとに切り替え、見た目があるものだけ変更します", alerts: "到着、脅威、搭乗、ドア、警告ライン", callouts: "聞く読み上げを選びます。通知は HUD ページのままです", voice: "声、速さ、音量、艦載AIの効果", ai: "ローカルまたはクラウドのモデルと、返答の読み上げ", update: "新しい版を確認して入れる", about: "SCTの説明と関連サイト" },
     overlayStyle: "飛行 HUD のスタイル", arrivalStyle: "到着アラートのスタイル", boardStyle: "搭乗アラートのスタイル",
     overlayStyles: ["パネル", "コンパクト", "ホロ", "飛行バー"], alertStyles: ["中央パネル", "ホロ文字", "上のバナー", "左の表示"],
+    hudGuide: "画面上の HUD ごとにカードがあります。見た目が複数あるときだけスタイルが出て、プレビューで実際の表示を確認できます。",
+    preview: "プレビュー", stylesN: "スタイル {n}", oneLook: "見た目は一つ",
+    favoriteStyle: "お気に入りメニュー", favoriteStyles: ["ホイール", "ダイヤル", "ポップアップ"],
+    flightHud: "飛行 HUD", favoritesHud: "お気に入りメニュー", threatHud: "脅威アラート", doorHud: "ドアアラート", thresholdHud: "資源警告", dietHud: "飲食警告",
     pilot: "パイロット", ship: "艦船", loc: "位置", connected: "接続済み", demo: "デモ",
     footer: "非公式ツール · ローカルテレメトリ", maker: "制作：GuguguBear",
     inGame: "ゲーム中", armistice: "停戦区域", flight: "飛行",
@@ -361,6 +398,10 @@ const COPY: Record<Lang, DemoCopy> = {
     tabLead: { link: "Адрес телеметрии игры, пароль и повторное подключение", overlay: "Каждый HUD на экране игры, его выключатель и виды, если они есть", alerts: "Прибытие, угроза, посадка, двери и пороги предупреждений", callouts: "Какие фразы слушать. Окна остаются на странице HUD", voice: "Голоса, скорость, громкость и эффекты корабельного ИИ", ai: "Локальная или облачная модель и чтение ответов", update: "Проверить новую версию и установить её", about: "Что такое SCT и связанные сайты" },
     overlayStyle: "Виды полётного HUD", arrivalStyle: "Виды предупреждения о прибытии", boardStyle: "Виды предупреждения о посадке",
     overlayStyles: ["Панель", "Компактный", "Голо", "Лётная полоса"], alertStyles: ["Центральное табло", "Голографический текст", "Верхний баннер", "Левая сводка"],
+    hudGuide: "У каждого HUD на экране своя карточка. Виды появляются, только если оформлений больше одного. Просмотр показывает настоящий вид.",
+    preview: "Показать этот HUD", stylesN: "{n} вида", oneLook: "Одно оформление",
+    favoriteStyle: "Меню избранного", favoriteStyles: ["Колесо", "Циферблат", "Окно"],
+    flightHud: "Полётный HUD", favoritesHud: "Меню избранного", threatHud: "Угроза", doorHud: "Двери", thresholdHud: "Ресурсы", dietHud: "Питание",
     pilot: "ПИЛОТ", ship: "КОРАБЛЬ", loc: "МЕСТО", connected: "НА СВЯЗИ", demo: "ДЕМО",
     footer: "НЕОФИЦИАЛЬНАЯ ПРОГРАММА · ЛОКАЛЬНАЯ ТЕЛЕМЕТРИЯ", maker: "Автор: GuguguBear",
     inGame: "В ИГРЕ", armistice: "ПЕРЕМИРИЕ", flight: "ПОЛЁТ",
@@ -399,6 +440,7 @@ let tick = 0;
 let timer = 0;
 let routeLive = true;
 let overlayStyle = 0;
+let favoriteStyle = 2;
 let arrivalStyle = 0;
 let boardStyle = 0;
 let overlayFields = new Set<string>(FIELD_IDS);
@@ -451,7 +493,7 @@ function panel(title: string, body: string) {
 }
 
 function navFor(page: DemoPage) {
-  if (page === "actions") return "actions";
+  if (page === "actions" || page === "favorites") return "actions";
   if (page === "comms") return "comms";
   if (page === "tablet") return "tablet";
   if (
@@ -597,6 +639,13 @@ function body(page: DemoPage, t: DemoCopy) {
   if (page === "actions") {
     return panel(t.actionsPanel, `<p class="muted">${esc(lastAction || t.actionNote)}</p><div class="actions">${t.actions.map((name) => `<button class="btn action-key ${lastAction === name ? "primary" : ""}" type="button" data-demo-action="${esc(name)}">${esc(name)}</button>`).join("")}</div>`);
   }
+  if (page === "favorites") {
+    const groups = [
+      [t.favoritesHud, t.actions.slice(0, 4)],
+      [t.nav.dash, t.actions.slice(4, 8)],
+    ] as const;
+    return `<div class="fav-board">${groups.map(([title, names]) => `<section><h3>${esc(title)}</h3><div class="actions">${names.map((name) => `<button class="btn action-key" type="button" data-demo-action="${esc(name)}">${esc(name)}</button>`).join("")}</div></section>`).join("")}<p class="muted">${esc(t.actionNote)}</p></div>`;
+  }
   if (page === "comms") {
     return `<div class="chat panel"><div class="panel-h"><h2>${esc(t.commsPanel)}</h2></div><div class="panel-b"><div class="msg user">${esc(t.ask)}</div>${chatSent ? `<div class="msg">${esc(t.reply)}</div>` : ""}<p class="muted">${esc(t.confirm)}</p><div class="composer"><input data-demo-chat value="${esc(t.ask)}" /><button class="btn primary" type="button" data-demo-send>${esc(t.send)}</button></div></div></div>`;
   }
@@ -608,11 +657,13 @@ function body(page: DemoPage, t: DemoCopy) {
     const tabs = (["link", "overlay", "callouts", "voice", "ai", "update", "about"] as const).map((id) => {
       return `<button class="settings-nav-btn ${tab === id ? "on" : ""}" type="button" data-demo-page="${settingsPage(id)}"><b>${esc(t.tabs[id])}</b><small>${esc(t.tabLead[id])}</small></button>`;
     }).join("");
-    const styles = (kind: string, names: [string, string, string, string], selected: number) =>
+    const styles = (kind: string, names: readonly string[], selected: number) =>
       `<div class="choice-grid">${names.map((name, index) => `<button class="choice ${index === selected ? "on" : ""}" type="button" data-demo-style="${kind}" data-style-index="${index}">${esc(name)}</button>`).join("")}</div>`;
+    const hudCard = (title: string, badge: string, body: string) =>
+      `<section class="panel hud-demo-card"><div class="panel-h"><h2>${esc(title)}</h2><small>${esc(badge)}</small></div><div class="panel-b">${body}</div></section>`;
     const fieldLabels = [t.speed, t.alt, t.heading, t.fuel, t.qtFuel, t.shields, t.hull, t.master];
     const pane = tab === "overlay"
-      ? `${panel(t.overlayStyle, styles("overlay", t.overlayStyles, overlayStyle))}${panel(t.overlayFields, `<div class="field-grid">${FIELD_IDS.map((id, index) => `<label class="check"><input type="checkbox" data-demo-field="${id}" ${overlayFields.has(id) ? "checked" : ""} />${esc(fieldLabels[index])}</label>`).join("")}</div>`)}${panel(t.arrivalStyle, styles("arrival", t.alertStyles, arrivalStyle))}${panel(t.boardStyle, styles("board", t.alertStyles, boardStyle))}`
+      ? `<p class="muted">${esc(t.hudGuide)}</p>${hudCard(t.flightHud, t.stylesN.replace("{n}", "4"), `<button class="btn" type="button" data-demo-page="overlay">${esc(t.preview)}</button>${styles("overlay", t.overlayStyles, overlayStyle)}<div class="field-grid">${FIELD_IDS.map((id, index) => `<label class="check"><input type="checkbox" data-demo-field="${id}" ${overlayFields.has(id) ? "checked" : ""} />${esc(fieldLabels[index])}</label>`).join("")}</div>`)}${hudCard(t.favoritesHud, t.stylesN.replace("{n}", "3"), `<button class="btn" type="button">${esc(t.preview)}</button>${styles("favorite", t.favoriteStyles, favoriteStyle)}`)}${hudCard(t.arrive, t.stylesN.replace("{n}", "4"), `<button class="btn" type="button" data-demo-page="arrival">${esc(t.preview)}</button>${styles("arrival", t.alertStyles, arrivalStyle)}`)}${hudCard(t.threatHud, t.stylesN.replace("{n}", "2"), `<button class="btn" type="button" data-demo-page="threat">${esc(t.preview)}</button>`)}${hudCard(t.boardStyle, t.stylesN.replace("{n}", "4"), `${styles("board", t.alertStyles, boardStyle)}`)}${hudCard(t.doorHud, t.oneLook, `<p class="muted">${esc(t.oneLook)}</p>`)}${hudCard(t.thresholdHud, t.oneLook, `<p class="muted">${esc(t.oneLook)}</p>`)}${hudCard(t.dietHud, t.oneLook, `<button class="btn" type="button" data-demo-page="diet">${esc(t.preview)}</button>`)}`
         : tab === "callouts"
           ? panel(t.tabs.callouts, `<div class="field-grid">${t.calloutItems.map((name, index) => `<label class="check"><input type="checkbox" data-demo-callout="${index}" ${calloutsOn.has(index) ? "checked" : ""} />${esc(name)}</label>`).join("")}</div>`)
           : tab === "voice"
@@ -620,7 +671,7 @@ function body(page: DemoPage, t: DemoCopy) {
             : tab === "ai"
               ? panel(t.tabs.ai, `${kv(t.aiLocal, t.on)}${kv(t.aiCloud, t.off)}<p class="muted">${esc(t.confirm)}</p>`)
               : tab === "update"
-                ? panel(t.tabs.update, `${kv(t.tabs.update, "0.1.24")}<p class="muted">${esc(toast || t.updateReady)}</p><button class="btn" type="button" data-demo-update>${esc(t.checkUpdate)}</button>`)
+                ? panel(t.tabs.update, `${kv(t.tabs.update, "0.1.26")}<p class="muted">${esc(toast || t.updateReady)}</p><button class="btn" type="button" data-demo-update>${esc(t.checkUpdate)}</button>`)
                 : tab === "about"
                   ? panel(t.tabs.about, `<p>${esc(t.maker)}</p><p class="muted">${esc(t.settingsNote)}</p>`)
                   : panel(t.tabs.link, `${kv("Game Telemetry", t.connected)}${kv(t.theme, t.themes.bridge)}<p class="muted">${esc(t.autosave)}</p>`);
@@ -735,6 +786,12 @@ export function heroHudHtml(lang: Lang) {
   const data = live();
   return `<div class="hero-hud" data-hero-hud>
     <div class="hero-hud-top"><span>SCT</span><b>${esc(t.scm)}</b><small>${esc(routeLive ? t.demo : t.paused)}</small></div>
+    <div class="hero-scope" aria-hidden="true">
+      <div class="scope-ring"></div>
+      <div class="scope-ring-2"></div>
+      <div class="scope-sweep"></div>
+      <div class="scope-core"><b data-site-live="heading">${String(Math.round(data.heading)).padStart(3, "0")}</b><small>HDG</small></div>
+    </div>
     <div class="hero-hud-grid">
       <div><span>${esc(t.speed)}</span><div class="readout"><b data-site-live="speed">${data.speed.toFixed(1)}</b><small>m/s</small></div></div>
       <div><span>${esc(t.alt)}</span><div class="readout"><b data-site-live="alt">${Math.round(data.alt)}</b><small>m</small></div></div>
@@ -783,6 +840,7 @@ export function bindDemo(handlers: {
       const index = Number(button.dataset.styleIndex ?? "0");
       if (button.dataset.demoStyle === "arrival") arrivalStyle = index;
       else if (button.dataset.demoStyle === "board") boardStyle = index;
+      else if (button.dataset.demoStyle === "favorite") favoriteStyle = index;
       else overlayStyle = index;
       handlers.onLocal();
     });

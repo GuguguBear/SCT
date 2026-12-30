@@ -186,6 +186,11 @@
 }
 .choice:hover { border-color: var(--accent); }
 .choice.on { border-color: var(--accent); color: var(--accent); }
+.hud-demo-card .panel-h { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.hud-demo-card .panel-h small { color: var(--amber); letter-spacing: 0.08em; }
+.hud-demo-card .btn { margin-bottom: 8px; }
+.fav-board { display: grid; gap: 12px; }
+.fav-board h3 { margin: 0 0 8px; color: var(--accent); letter-spacing: 0.12em; font-size: 12px; }
 .check { cursor: pointer; }
 .game-back { position: absolute; left: 18px; bottom: 18px; z-index: 3; }
 .btn {

@@ -1,5 +1,6 @@
 import { ABOUT, ABOUT_SITES, CONDUCT_URL } from "./about";
 import { bindDemo, demoHtml, heroHudHtml, mountDemo, mountTape, stopDemo, type DemoPage, type DemoTheme } from "./demo";
+import { mountFx } from "./fx";
 import { GUIDE } from "./guide";
 import { COPY, detectLang, LANGS, normalizeLang, type Lang } from "./i18n";
 import "./demo.css";
@@ -27,6 +28,7 @@ const OG_LOCALE: Record<Lang, string> = {
   ja: "ja_JP",
   ru: "ru_RU",
 };
+const GALLERY = ["dashboard", "overlay", "favorites", "actions", "hud-settings", "threat", "arrival", "comms"] as const;
 
 type Page = "home" | "guide" | "about";
 
@@ -37,7 +39,7 @@ let shotId: DemoPage = "dashboard";
 let demoTheme: DemoTheme = "bridge";
 let version = "";
 let menuOpen = false;
-const FEATURE_SCENES: DemoPage[] = ["dashboard", "overlay", "threat", "actions", "comms", "tablet", "dashboard", "arrival", "about"];
+const FEATURE_SCENES: DemoPage[] = ["dashboard", "overlay", "actions", "threat", "hud-settings", "actions", "comms", "tablet", "arrival"];
 
 function escapeHtml(value: string) {
   return value
@@ -127,8 +129,25 @@ function shotIsActive(id: string) {
   return ids.has(shotId) ? id === shotId : id === "settings";
 }
 
+function galleryShot(id: string) {
+  const t = COPY[lang];
+  if (id === "favorites") {
+    const [title, body] = t.galleryFavorites.split(" · ");
+    return { title: title || t.galleryFavorites, body: body || t.galleryFavorites };
+  }
+  const shot = t.shots.find((item) => item.id === id);
+  return shot ?? { title: id, body: id };
+}
+
 function fxHtml() {
-  return `<div class="fx" aria-hidden="true"><div class="fx-grid"></div><div class="fx-radar"></div><div class="fx-scan"></div></div>`;
+  return `<canvas id="starfield" aria-hidden="true"></canvas>
+    <div class="fx" aria-hidden="true">
+      <div class="fx-grid"></div>
+      <div class="fx-radar"></div>
+      <div class="fx-scan"></div>
+      <div class="fx-glow"></div>
+      <div class="fx-frame"></div>
+    </div>`;
 }
 
 function tapeHtml() {
@@ -184,6 +203,7 @@ function headerHtml() {
         </a>
         <button class="menu-btn" type="button" aria-expanded="${menuOpen ? "true" : "false"}" aria-controls="site-nav">${escapeHtml(t.menu)}</button>
         <nav class="nav ${menuOpen ? "open" : ""}" id="site-nav">
+          <a href="${home}#latest">${escapeHtml(t.navLatest)}</a>
           <a href="${home}#features">${escapeHtml(t.navFeatures)}</a>
           <a href="${home}#shots">${escapeHtml(t.navShots)}</a>
           <a href="${guidePath(lang)}">${escapeHtml(t.navGuide)}</a>
@@ -229,33 +249,38 @@ function homeHtml() {
   return `
     <main id="main">
       <section class="hero" id="top">
-        <div class="wrap hero-grid">
-          <div class="hero-copy">
-            <p class="kicker">${escapeHtml(t.kicker)}</p>
-            <h1>${escapeHtml(t.heroTitle)}</h1>
-            <p class="lead">${escapeHtml(t.heroLead)}</p>
-            <div class="cta">
-              <a class="btn primary" href="/download">${escapeHtml(t.download)}</a>
-              <a class="btn" href="#shots">${escapeHtml(t.enterBridge)}</a>
-              <a class="btn" href="${guidePath(lang)}">${escapeHtml(t.navGuide)}</a>
+        <div class="wrap">
+          <div class="hero-grid">
+            <div class="hero-copy">
+              <p class="kicker">${escapeHtml(t.kicker)}</p>
+              <h1>${escapeHtml(t.heroTitle)}</h1>
+              <p class="lead">${escapeHtml(t.heroLead)}</p>
+              <div class="cta">
+                <a class="btn primary" href="/download">${escapeHtml(t.download)}</a>
+                <a class="btn" href="#shots">${escapeHtml(t.enterBridge)}</a>
+                <a class="btn" href="${guidePath(lang)}">${escapeHtml(t.navGuide)}</a>
+              </div>
+              <div class="meta">
+                <span>${escapeHtml(t.versionLabel)}: <b id="version">${escapeHtml(version || t.versionPending)}</b></span>
+                <span>${escapeHtml(t.alphaBadge)}</span>
+              </div>
             </div>
-            <div class="meta">
-              <span>${escapeHtml(t.versionLabel)}: <b id="version">${escapeHtml(version || t.versionPending)}</b></span>
-              <span>${escapeHtml(t.alphaBadge)}</span>
-            </div>
+            <aside class="hero-console">
+              <p class="section-index">${escapeHtml(t.heroHud)}</p>
+              ${heroHudHtml(lang)}
+              <div class="cta">
+                <a class="btn primary" href="#shots">${escapeHtml(t.enterBridge)}</a>
+              </div>
+            </aside>
           </div>
-          <aside class="hero-console">
-            <p class="section-index">${escapeHtml(t.heroHud)}</p>
-            ${heroHudHtml(lang)}
-            <div class="cta">
-              <a class="btn primary" href="#shots">${escapeHtml(t.enterBridge)}</a>
+          <div class="hud-strip" aria-hidden="true">
+            ${t.hudCards.map((item) => `<span>${escapeHtml(item.title)}</span>`).join("")}
+          </div>
+          <div class="trust-strip" data-reveal>
+            <h2>${escapeHtml(t.trustTitle)}</h2>
+            <div class="trust-grid">
+              ${t.trust.map((item) => `<article><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.body)}</p></article>`).join("")}
             </div>
-          </aside>
-        </div>
-        <div class="wrap trust-strip">
-          <h2>${escapeHtml(t.trustTitle)}</h2>
-          <div class="trust-grid">
-            ${t.trust.map((item) => `<article><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.body)}</p></article>`).join("")}
           </div>
         </div>
       </section>
@@ -268,8 +293,20 @@ function homeHtml() {
           </div>
         </aside>
       </div>
+      <section id="latest">
+        <div class="wrap" data-reveal>
+          <div class="section-head">
+            <p class="section-index">01 / ${escapeHtml(t.navLatest)}</p>
+            <h2>${escapeHtml(t.latestTitle)}</h2>
+            <p>${escapeHtml(t.latestLead)}</p>
+          </div>
+          <div class="latest-grid">
+            ${t.latest.map((item, index) => `<article class="latest-card"><span class="idx">0${index + 1}</span><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.body)}</p></article>`).join("")}
+          </div>
+        </div>
+      </section>
       <section id="features">
-        <div class="wrap">
+        <div class="wrap" data-reveal>
           <div class="section-head">
             <p class="section-index">02 / MFD</p>
             <h2>${escapeHtml(t.featuresTitle)}</h2>
@@ -280,10 +317,22 @@ function homeHtml() {
           </div>
         </div>
       </section>
-      <section id="shots">
-        <div class="wrap">
+      <section id="hud">
+        <div class="wrap" data-reveal>
           <div class="section-head">
-            <p class="section-index">03 / BRIDGE</p>
+            <p class="section-index">03 / HUD</p>
+            <h2>${escapeHtml(t.hudTitle)}</h2>
+            <p>${escapeHtml(t.hudLead)}</p>
+          </div>
+          <div class="hud-grid">
+            ${t.hudCards.map((item) => `<article class="hud-card"><span class="badge ${item.styles > 1 ? "" : "one"}">${escapeHtml(item.badge)}</span><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.body)}</p></article>`).join("")}
+          </div>
+        </div>
+      </section>
+      <section id="shots">
+        <div class="wrap" data-reveal>
+          <div class="section-head">
+            <p class="section-index">04 / BRIDGE</p>
             <h2>${escapeHtml(t.shotsTitle)}</h2>
             <p>${escapeHtml(t.shotsLead)}</p>
           </div>
@@ -292,16 +341,26 @@ function homeHtml() {
               ${t.shots.map((item) => `<button class="thumb ${shotIsActive(item.id) ? "active" : ""}" data-shot="${item.id}" type="button"><b>${escapeHtml(item.title)}</b><small>${escapeHtml(item.body)}</small></button>`).join("")}
             </div>
             <div class="demo-pane">
-              <div class="stage demo-stage">${demoHtml(lang, demoTheme, shotId)}</div>
+              <div class="demo-bezel"><div class="stage demo-stage">${demoHtml(lang, demoTheme, shotId)}</div></div>
               <p class="caption">${escapeHtml(shot.title)} · ${escapeHtml(shot.body)}</p>
             </div>
+          </div>
+          <div class="section-head follow">
+            <h2>${escapeHtml(t.galleryTitle)}</h2>
+            <p>${escapeHtml(t.galleryLead)}</p>
+          </div>
+          <div class="gallery">
+            ${GALLERY.map((id) => {
+              const shot = galleryShot(id);
+              return `<figure><img src="/screenshots/${lang}/${id}.png" alt="${escapeHtml(`${shot.title} · ${shot.body}`)}" /><figcaption><b>${escapeHtml(shot.title)}</b>${escapeHtml(shot.body)}</figcaption></figure>`;
+            }).join("")}
           </div>
         </div>
       </section>
       <section id="setup">
-        <div class="wrap">
+        <div class="wrap" data-reveal>
           <div class="section-head">
-            <p class="section-index">04 / PREFLIGHT</p>
+            <p class="section-index">05 / PREFLIGHT</p>
             <h2>${escapeHtml(t.setupTitle)}</h2>
             <p>${escapeHtml(t.setupLead)}</p>
           </div>
@@ -322,9 +381,9 @@ function homeHtml() {
         </div>
       </section>
       <section id="download">
-        <div class="wrap">
+        <div class="wrap" data-reveal>
           <div class="section-head">
-            <p class="section-index">05 / HANGAR</p>
+            <p class="section-index">06 / HANGAR</p>
             <h2>${escapeHtml(t.downloadTitle)}</h2>
             <p>${escapeHtml(t.downloadLead)}</p>
           </div>
@@ -591,6 +650,7 @@ function render() {
   app.innerHTML = `${headerHtml()}${page === "guide" ? guideHtml() : page === "about" ? aboutHtml() : homeHtml()}${footerHtml()}`;
   bind();
   fillTape();
+  mountFx();
   if (page === "home") mountDemo(lang, shotId);
   else mountTape();
 }
