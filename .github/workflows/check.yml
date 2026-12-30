@@ -14,6 +14,8 @@ jobs:
           node-version: 22
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
+      - name: Install protoc
+        run: choco install protoc -y
       - name: Install frontend
         run: npm ci
       - name: Install website
